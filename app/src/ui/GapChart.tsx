@@ -83,7 +83,7 @@ export function GapChart({ rows, height = 260, ratio = 1, unlock, marks = [], co
               {new Date(t).toLocaleDateString("en-US", { month: "short", year: "2-digit", timeZone: "UTC" })}
             </text>
           ))}
-        <path d={g.area} fill="url(#gapfill)" />
+        <path d={g.area} fill="url(#gapfill)" className="area" />
         <path d={g.listed} className="ln-listed" vectorEffect="non-scaling-stroke" />
         <path d={g.pre} className="ln-pre" stroke="url(#preline)" vectorEffect="non-scaling-stroke" />
         {unlock && (

@@ -1,16 +1,10 @@
+/** Two bars: the share, and the token below it with the gap marked above. */
 export function Mark({ size = 26 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden>
-      <defs>
-        <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#ff9a6b" />
-          <stop offset=".55" stopColor="#b48cff" />
-          <stop offset="1" stopColor="#6cf0c2" />
-        </linearGradient>
-      </defs>
-      <path d="M22 28v-6a10 10 0 0 1 19.6-2.8" fill="none" stroke="url(#lg)" strokeWidth="5" strokeLinecap="round" />
-      <rect x="15" y="28" width="34" height="24" rx="7" fill="url(#lg)" />
-      <circle cx="32" cy="39" r="3.5" fill="#0b0e1d" />
+    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden>
+      <rect x="18" y="4" width="10" height="24" rx="2.5" fill="currentColor" opacity="0.35" />
+      <rect x="4" y="15" width="10" height="13" rx="2.5" fill="currentColor" />
+      <rect x="4.75" y="4.75" width="8.5" height="8" rx="1.8" fill="none" stroke="#ff5b36" strokeWidth="1.5" strokeDasharray="2.2 1.6" />
     </svg>
   );
 }
