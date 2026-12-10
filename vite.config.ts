@@ -17,6 +17,7 @@ function devApi(): Plugin {
           if (m && !env[m[1]]) env[m[1]] = m[2];
         }
       }
+      if (process.env.FORK) env.FORK = process.env.FORK;
       (globalThis as any).__DEV_ENV = env;
       server.middlewares.use(async (req, res, next) => {
         const m = req.url?.match(/^\/api\/(\w+)/);

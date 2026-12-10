@@ -5,5 +5,8 @@ export const signed = (v: number, d = 1) => `${v >= 0 ? "+" : "−"}${Math.abs(v
 export const num = (v: number, d = 2) => v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 export const short = (s: string, n = 4) => (s.length > 2 * n + 1 ? `${s.slice(0, n)}…${s.slice(-n)}` : s);
 export const date = (ts: number) => new Date(ts * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-export const txLink = (sig: string) => `https://solscan.io/tx/${sig}`;
-export const addrLink = (a: string) => `https://solscan.io/account/${a}`;
+const FORK = (import.meta as any).env?.VITE_FORK === "1";
+// on the fork, open Solscan pointed at the local Surfpool RPC
+const q = FORK ? "?cluster=custom&customUrl=" + encodeURIComponent("http://127.0.0.1:8899") : "";
+export const txLink = (sig: string) => `https://solscan.io/tx/${sig}${q}`;
+export const addrLink = (a: string) => `https://solscan.io/account/${a}${q}`;

@@ -60,6 +60,16 @@ cp .env.example .env.local   # COINGECKO_API_KEY (Pro), SOLANA_RPC
 npm run dev                  # landing at /, app at /app
 ```
 
+### Demo on a mainnet fork (no money needed)
+
+```bash
+surfpool start --network mainnet --skip-signature-verification --no-tui --no-studio --no-deploy -y
+npm run fork:setup     # deploys the program on the fork, creates both markets, funds the fork trader
+npm run dev:fork       # the app, pointed at the fork
+```
+
+In fork mode, connect the "Fork trader". It's a public mainnet wallet that already has a Phoenix account; the fork skips signature checks, so the app can act as it. Lock and Unwind then run the real transactions (real Jupiter route, real Phoenix program, real token rules) against a copy of mainnet taken at the current slot. Before each trade the app re-pulls every account the transaction touches from mainnet and moves the fork's clock up to the mainnet slot.
+
 Program: `programs/unlock` (Anchor 1.2). Build with `cargo build-sbf --tools-version v1.57`. Fork test: run `surfpool start --network mainnet --skip-signature-verification`, then `npm run test:fork -- anthropic 40`.
 
 ## Layout

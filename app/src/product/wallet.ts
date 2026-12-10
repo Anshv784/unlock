@@ -5,7 +5,7 @@ import { PublicKey, VersionedTransaction } from "@solana/web3.js";
 import { useEffect, useState } from "react";
 
 const CHAIN = "solana:mainnet";
-export type Connected = { name: string; icon: string; publicKey: PublicKey; sign: (tx: VersionedTransaction) => Promise<VersionedTransaction>; wallet: Wallet };
+export type Connected = { name: string; icon: string; publicKey: PublicKey; sign: (tx: VersionedTransaction) => Promise<VersionedTransaction>; wallet?: Wallet };
 
 export function detectWallets() {
   return getWallets()
@@ -46,8 +46,24 @@ export async function connect(w: Wallet, silent = false): Promise<Connected> {
 
 export async function disconnect(c: Connected) {
   localStorage.removeItem("unlock-wallet");
+  if (!c.wallet) return;
   const f = (c.wallet.features as any)["standard:disconnect"];
   if (f) await f.disconnect().catch(() => {});
 }
 
 export const lastWallet = () => localStorage.getItem("unlock-wallet");
+
+/** Fork mode only: act as a public wallet that has a Phoenix account. The fork skips signature checks,
+ *  so "signing" just fills in a random signature to keep every transaction id unique. */
+export function forkTrader(publicKey: PublicKey): Connected {
+  const icon = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#6cf0c2"/><path d="M7 12h10M12 7v10" stroke="#0b0e1d" stroke-width="2.4" stroke-linecap="round"/></svg>');
+  return {
+    name: "Fork trader",
+    icon,
+    publicKey,
+    async sign(tx) {
+      tx.signatures[0] = crypto.getRandomValues(new Uint8Array(64));
+      return tx;
+    },
+  };
+}

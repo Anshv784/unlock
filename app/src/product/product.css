@@ -33,7 +33,7 @@
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
 .panel-head b { font-size: 15px; display: inline-flex; align-items: center; gap: 8px; }
 .chart-panel { grid-column: 1; }
-.side { grid-column: 2; grid-row: span 3; display: grid; gap: 14px; position: sticky; top: 80px; }
+.side { grid-column: 2; grid-row: span 3; display: grid; gap: 14px; position: sticky; top: 80px; max-height: calc(100vh - 92px); overflow-y: auto; scrollbar-width: none; border-radius: 20px; }
 .perps, .liq, .positions, .holdings, .sources { grid-column: 1; }
 
 .hfacts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 16px; }
@@ -134,3 +134,8 @@ input[type="range"] { accent-color: var(--violet); width: 100%; }
   .pool { grid-template-columns: 1fr 70px; }
   .pool > :nth-child(2), .pool .meter { display: none; }
 }
+
+.forkbar { position: relative; z-index: 2; max-width: 1480px; margin: 14px auto 0; padding: 10px 16px; border-radius: 14px; font-size: 13px; color: var(--muted); background: linear-gradient(100deg, rgba(108, 240, 194, 0.1), rgba(180, 140, 255, 0.1)); border: 1px solid rgba(108, 240, 194, 0.25); width: calc(100% - 2 * clamp(14px, 3vw, 32px)); }
+.forkbar b { color: var(--gap); margin-right: 8px; }
+.menu .g-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--gap); flex: none; }
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 50; max-width: min(560px, 92vw); padding: 12px 18px; border-radius: 14px; background: #121633; border: 1px solid var(--line-2); box-shadow: 0 20px 50px -20px #000; font-size: 13.5px; word-break: break-all; cursor: pointer; }

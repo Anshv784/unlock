@@ -13,7 +13,10 @@ import { useMarket, type MarketData } from "../lib/useMarket";
 import { walletBalances, calls } from "../lib/cg";
 import { gapModel, lockedReturn } from "../lib/model";
 import { usd, usdShort, pct, signed, num, date, short, txLink, addrLink } from "../lib/format";
-import { connect, disconnect, lastWallet, useWallets, type Connected } from "./wallet";
+import { connect, disconnect, forkTrader, lastWallet, useWallets, type Connected } from "./wallet";
+import { FORK_TRADER, IS_FORK, syncFork } from "../chain/fork";
+import { ata } from "../chain/unlock";
+import { USDC, TOKEN, TOKEN_2022 } from "../chain/markets";
 import "./product.css";
 
 export default function Product({ path }: { path: string }) {
@@ -63,6 +66,11 @@ export default function Product({ path }: { path: string }) {
         <WalletButton wallet={wallet} setWallet={setWallet} />
       </header>
 
+      {IS_FORK && (
+        <div className="forkbar">
+          <b>Mainnet fork</b> Every account, price and program here is cloned from Solana mainnet at the current slot by Surfpool. Trades run for real on the copy; no real money moves.
+        </div>
+      )}
       <main className="grid">
         <GapHeader m={m} d={d} g={g} pre={pre} listed={listed} />
         <section className="panel chart-panel">
@@ -85,6 +93,7 @@ export default function Product({ path }: { path: string }) {
         <Holdings m={m} wallet={wallet} pre={pre} />
         <Sources />
       </main>
+      <Toast />
     </div>
   );
 }
@@ -193,6 +202,11 @@ function WalletButton({ wallet, setWallet }: { wallet: Connected | null; setWall
       </button>
       {open && (
         <div className="menu">
+          {IS_FORK && (
+            <button onClick={() => (setWallet(forkTrader(FORK_TRADER)), setOpen(false))}>
+              <span className="g-dot ok" /> Fork trader (has a Phoenix account)
+            </button>
+          )}
           {list.length === 0 && <p className="faint">No Solana wallet found in this browser. Install Phantom, Solflare or Backpack.</p>}
           {list.map((w) => (
             <button
@@ -250,6 +264,10 @@ function Ticket({ m, d, g, rules, wallet, live }: { m: GapMarket; d: MarketData;
     setPhase({ kind: "busy", msg: "Routing the buy on Jupiter and sizing the short on Phoenix…" });
     try {
       const plan = await buildLock({ conn, rpcUrl: RPC_URL, user: wallet.publicKey, m, usdc: amount, minGapBps: Math.round(minGap * 100), maxFeeBps: Math.round(maxFee * 100) });
+      if (IS_FORK) {
+        setPhase({ kind: "busy", msg: "Syncing the fork with mainnet…" });
+        await syncFork(conn, plan.tx, await forkKeep(wallet.publicKey, m));
+      }
       setPhase({ kind: "busy", msg: "Simulating the whole transaction…" });
       const s = await conn.simulateTransaction(plan.tx, { sigVerify: false, replaceRecentBlockhash: true });
       const err = s.value.err ? (s.value.logs ?? []).find((l) => l.includes("Error Message"))?.split("Error Message: ")[1] ?? JSON.stringify(s.value.err) : undefined;
@@ -527,8 +545,9 @@ function Positions({ m, wallet, pre, listed, rules }: { m: GapMarket; wallet: Co
     try {
       setBusy(l.address.toBase58());
       const plan = await buildUnwind({ conn, rpcUrl: RPC_URL, user: wallet.publicKey, m, lock: l, preRawToSell: l.preRaw });
+      if (IS_FORK) await syncFork(conn, plan.tx, [...(await forkKeep(wallet.publicKey, m)), l.address]);
       const sig = await sendAndConfirm(await wallet.sign(plan.tx));
-      window.open(txLink(sig), "_blank");
+      alertLike(`Unwound: ${sig}`);
       load();
     } catch (e: any) {
       alertLike(e.message);
@@ -602,6 +621,12 @@ function Positions({ m, wallet, pre, listed, rules }: { m: GapMarket; wallet: Co
       </p>
     </section>
   );
+}
+
+/** Accounts the fork must keep (your balances, positions and receipts); everything else is re-pulled from mainnet. */
+async function forkKeep(user: PublicKey, m: GapMarket) {
+  const trader = await readTrader(conn, user).catch(() => null);
+  return [user, PROGRAM_ID, marketPda(m.preMint), ata(user, USDC, TOKEN), ata(user, m.preMint, TOKEN_2022), ...(trader ? [trader.address] : [])];
 }
 
 function alertLike(msg: string) {
@@ -678,4 +703,19 @@ function Sources() {
       </div>
     </section>
   );
+}
+
+function Toast() {
+  const [msg, setMsg] = useState("");
+  useEffect(() => {
+    let t: any;
+    const f = (e: Event) => {
+      setMsg(String((e as CustomEvent).detail));
+      clearTimeout(t);
+      t = setTimeout(() => setMsg(""), 7000);
+    };
+    addEventListener("unlock:toast", f);
+    return () => removeEventListener("unlock:toast", f);
+  }, []);
+  return msg ? <div className="toast" onClick={() => setMsg("")}>{msg.length > 140 ? msg.slice(0, 140) + "…" : msg}</div> : null;
 }

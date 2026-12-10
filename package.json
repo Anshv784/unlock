@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host",
+    "dev:fork": "FORK=1 VITE_FORK=1 vite --host",
+    "fork:setup": "tsx scripts/fork-setup.ts",
     "build": "tsc --noEmit -p . && vite build",
     "preview": "vite preview --host",
     "test:fork": "tsx scripts/fork-test.ts"
