@@ -1,0 +1,985 @@
+{
+  "address": "AYuhA265tXjxEz7ruTdqhyUiacivny7Xx34McGG3ZYBs",
+  "metadata": {
+    "name": "unlock",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Unlock: lock the pre-IPO conversion gap on Solana. Guards issuer rules and verifies both legs of the hedge on-chain."
+  },
+  "instructions": [
+    {
+      "name": "begin",
+      "discriminator": [
+        35,
+        150,
+        31,
+        42,
+        98,
+        141,
+        116,
+        108
+      ],
+      "accounts": [
+        {
+          "name": "user",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "market"
+        },
+        {
+          "name": "pending",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  101,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "user"
+              }
+            ]
+          }
+        },
+        {
+          "name": "pre_mint",
+          "relations": [
+            "market"
+          ]
+        },
+        {
+          "name": "user_pre"
+        },
+        {
+          "name": "user_quote"
+        },
+        {
+          "name": "phoenix_trader"
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "BeginArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "commit",
+      "discriminator": [
+        223,
+        140,
+        142,
+        165,
+        229,
+        208,
+        156,
+        74
+      ],
+      "accounts": [
+        {
+          "name": "user",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "relations": [
+            "pending"
+          ]
+        },
+        {
+          "name": "pending",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  101,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "user"
+              }
+            ]
+          }
+        },
+        {
+          "name": "lock",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  111,
+                  99,
+                  107
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "user"
+              },
+              {
+                "kind": "arg",
+                "path": "args.lock_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "pre_mint",
+          "relations": [
+            "market"
+          ]
+        },
+        {
+          "name": "user_pre"
+        },
+        {
+          "name": "user_quote"
+        },
+        {
+          "name": "phoenix_trader"
+        },
+        {
+          "name": "perp_asset_map",
+          "relations": [
+            "market"
+          ]
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "CommitArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "commit_unwind",
+      "docs": [
+        "Close a lock: the user's legs (sell or convert, buy back the short) sit between `begin(Unwind)` and this."
+      ],
+      "discriminator": [
+        230,
+        215,
+        169,
+        249,
+        21,
+        16,
+        109,
+        124
+      ],
+      "accounts": [
+        {
+          "name": "user",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "market",
+          "relations": [
+            "pending",
+            "lock"
+          ]
+        },
+        {
+          "name": "pending",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  101,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "user"
+              }
+            ]
+          }
+        },
+        {
+          "name": "lock",
+          "writable": true
+        },
+        {
+          "name": "user_quote"
+        },
+        {
+          "name": "phoenix_trader"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "init_market",
+      "discriminator": [
+        33,
+        253,
+        15,
+        116,
+        89,
+        25,
+        127,
+        236
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "market",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pre_mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "pre_mint"
+        },
+        {
+          "name": "quote_mint"
+        },
+        {
+          "name": "perp_asset_map"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "MarketArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "update_market",
+      "docs": [
+        "Unlock dates move, splits happen: the admin can update the market's terms. It never touches funds."
+      ],
+      "discriminator": [
+        153,
+        39,
+        2,
+        197,
+        179,
+        50,
+        199,
+        217
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "signer": true,
+          "relations": [
+            "market"
+          ]
+        },
+        {
+          "name": "market",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "MarketArgs"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "Lock",
+      "discriminator": [
+        8,
+        255,
+        36,
+        202,
+        210,
+        22,
+        57,
+        137
+      ]
+    },
+    {
+      "name": "Market",
+      "discriminator": [
+        219,
+        190,
+        213,
+        55,
+        0,
+        227,
+        198,
+        154
+      ]
+    },
+    {
+      "name": "Pending",
+      "discriminator": [
+        36,
+        180,
+        147,
+        170,
+        72,
+        175,
+        173,
+        126
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "Locked",
+      "discriminator": [
+        188,
+        53,
+        118,
+        62,
+        64,
+        12,
+        198,
+        84
+      ]
+    },
+    {
+      "name": "Unlocked",
+      "discriminator": [
+        219,
+        104,
+        74,
+        123,
+        174,
+        92,
+        182,
+        120
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "FeeAboveLimit",
+      "msg": "Guard: the issuer's transfer fee is above your limit"
+    },
+    {
+      "code": 6001,
+      "name": "IssuerPaused",
+      "msg": "Guard: the issuer has paused this token"
+    },
+    {
+      "code": 6002,
+      "name": "UnitsChanged",
+      "msg": "Guard: the token's unit multiplier changed since your quote"
+    },
+    {
+      "code": 6003,
+      "name": "AccountFrozen",
+      "msg": "Guard: this token account is frozen"
+    },
+    {
+      "code": 6004,
+      "name": "GapTooSmall",
+      "msg": "The pre-IPO gap is below your minimum"
+    },
+    {
+      "code": 6005,
+      "name": "HedgeMismatch",
+      "msg": "The short does not match the shares you bought"
+    },
+    {
+      "code": 6006,
+      "name": "StalePrice",
+      "msg": "The Phoenix price is too old"
+    },
+    {
+      "code": 6007,
+      "name": "BadPhoenixAccount",
+      "msg": "Not a Phoenix account, or the layout is unexpected"
+    },
+    {
+      "code": 6008,
+      "name": "NotYourPhoenixAccount",
+      "msg": "That Phoenix account belongs to someone else"
+    },
+    {
+      "code": 6009,
+      "name": "WrongPhoenixMarket",
+      "msg": "Wrong Phoenix market for this token"
+    },
+    {
+      "code": 6010,
+      "name": "MissingCommit",
+      "msg": "A begin must be followed by a commit in the same transaction"
+    },
+    {
+      "code": 6011,
+      "name": "WrongTokenAccount",
+      "msg": "Wrong token account"
+    },
+    {
+      "code": 6012,
+      "name": "NothingTraded",
+      "msg": "Nothing was traded"
+    },
+    {
+      "code": 6013,
+      "name": "LockClosed",
+      "msg": "This lock is already closed"
+    },
+    {
+      "code": 6014,
+      "name": "BadArgs",
+      "msg": "Bad arguments"
+    },
+    {
+      "code": 6015,
+      "name": "Overflow",
+      "msg": "Math overflow"
+    }
+  ],
+  "types": [
+    {
+      "name": "BeginArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mode",
+            "type": {
+              "defined": {
+                "name": "Mode"
+              }
+            }
+          },
+          {
+            "name": "max_fee_bps",
+            "docs": [
+              "Guard limits the user signed: the highest fee they accept and the multiplier they were quoted."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "multiplier_e9",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CommitArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "lock_id",
+            "type": "u64"
+          },
+          {
+            "name": "min_gap_bps",
+            "docs": [
+              "Open: the smallest gap to accept. A pre-signed order sets its target here."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "hedge_tolerance_bps",
+            "docs": [
+              "How far the short may differ from the shares, in bps (lot rounding)."
+            ],
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Lock",
+      "docs": [
+        "An on-chain receipt for a locked gap: what was bought, what was shorted, at what prices."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "id",
+            "type": "u64"
+          },
+          {
+            "name": "mode",
+            "type": {
+              "defined": {
+                "name": "Mode"
+              }
+            }
+          },
+          {
+            "name": "pre_raw",
+            "docs": [
+              "Pre-IPO tokens received (raw units, after the issuer's transfer fee)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "shares_e9",
+            "docs": [
+              "Listed-share equivalent of those tokens, 1e9 fixed point."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "cost_usdc",
+            "docs": [
+              "USDC paid for them (0 for HedgeHeld)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "ref_price_micro",
+            "docs": [
+              "Phoenix mark of the listed stock at open, micro-USD."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "gap_bps",
+            "docs": [
+              "The gap locked, in basis points of the listed value."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "short_lots",
+            "docs": [
+              "Short opened on Phoenix, base lots."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "rules",
+            "type": {
+              "defined": {
+                "name": "MintRules"
+              }
+            }
+          },
+          {
+            "name": "opened_at",
+            "type": "i64"
+          },
+          {
+            "name": "unlock_ts",
+            "type": "i64"
+          },
+          {
+            "name": "closed_at",
+            "docs": [
+              "Filled in on unwind."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "proceeds_usdc",
+            "type": "u64"
+          },
+          {
+            "name": "hedge_pnl",
+            "docs": [
+              "Change in Phoenix collateral over the lock's life (realized short PnL, fees, funding), micro-USDC."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "open_collateral",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Locked",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "lock",
+            "type": "pubkey"
+          },
+          {
+            "name": "shares_e9",
+            "type": "u64"
+          },
+          {
+            "name": "cost_usdc",
+            "type": "u64"
+          },
+          {
+            "name": "ref_price_micro",
+            "type": "u64"
+          },
+          {
+            "name": "gap_bps",
+            "type": "u16"
+          },
+          {
+            "name": "short_lots",
+            "type": "u64"
+          },
+          {
+            "name": "fee_bps",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Market",
+      "docs": [
+        "One pre-IPO token and the listed stock it converts into."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "pre_mint",
+            "docs": [
+              "The pre-IPO token (Token-2022)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "quote_mint",
+            "docs": [
+              "The quote token the lock is paid in (USDC)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "phoenix_asset_id",
+            "docs": [
+              "Phoenix perp market for the listed stock."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "phoenix_symbol",
+            "type": {
+              "array": [
+                "u8",
+                16
+              ]
+            }
+          },
+          {
+            "name": "perp_asset_map",
+            "type": "pubkey"
+          },
+          {
+            "name": "tick_scale",
+            "docs": [
+              "price in USD = ticks / tick_scale."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "base_lot_decimals",
+            "docs": [
+              "1 base lot = 10^-base_lot_decimals shares."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "ratio_e6",
+            "docs": [
+              "Listed shares per UI pre-IPO token, 1e6 fixed point (1.0 = 1_000_000)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "unlock_ts",
+            "docs": [
+              "When the underlying shares unlock and convert."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "locks_opened",
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MarketArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "phoenix_asset_id",
+            "type": "u64"
+          },
+          {
+            "name": "phoenix_symbol",
+            "type": {
+              "array": [
+                "u8",
+                16
+              ]
+            }
+          },
+          {
+            "name": "tick_scale",
+            "type": "u64"
+          },
+          {
+            "name": "base_lot_decimals",
+            "type": "u8"
+          },
+          {
+            "name": "ratio_e6",
+            "type": "u64"
+          },
+          {
+            "name": "unlock_ts",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MintRules",
+      "docs": [
+        "What the Guard saw on the mint. Stored on the lock as evidence."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "decimals",
+            "type": "u8"
+          },
+          {
+            "name": "fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "paused",
+            "type": "bool"
+          },
+          {
+            "name": "multiplier_e9",
+            "docs": [
+              "Effective UI multiplier right now, as 1e9 fixed point."
+            ],
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Mode",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Open"
+          },
+          {
+            "name": "HedgeHeld"
+          },
+          {
+            "name": "Unwind"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Pending",
+      "docs": [
+        "The balances seen by `begin`, compared by `commit` in the same transaction."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "market",
+            "type": "pubkey"
+          },
+          {
+            "name": "mode",
+            "type": {
+              "defined": {
+                "name": "Mode"
+              }
+            }
+          },
+          {
+            "name": "pre",
+            "type": "u64"
+          },
+          {
+            "name": "quote",
+            "type": "u64"
+          },
+          {
+            "name": "position_lots",
+            "type": "i64"
+          },
+          {
+            "name": "collateral",
+            "type": "i64"
+          },
+          {
+            "name": "rules",
+            "type": {
+              "defined": {
+                "name": "MintRules"
+              }
+            }
+          },
+          {
+            "name": "max_fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Unlocked",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "lock",
+            "type": "pubkey"
+          },
+          {
+            "name": "proceeds_usdc",
+            "type": "u64"
+          },
+          {
+            "name": "hedge_pnl",
+            "type": "i64"
+          }
+        ]
+      }
+    }
+  ]
+}

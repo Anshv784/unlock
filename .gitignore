@@ -1,0 +1,10 @@
+node_modules
+dist
+target
+.env*
+!.env.example
+scripts/.tmp
+video/
+.vercel
+.DS_Store
+.surfpool
