@@ -226,6 +226,42 @@ export async function buildLock(o: {
   throw last ?? new Error("Could not fit the lock in one transaction");
 }
 
+
+/** Close a lock early: sell the pre-IPO token back to USDC and cover the short, in one transaction. */
+export async function buildUnwind(o: { conn: Connection; rpcUrl: string; user: PublicKey; m: GapMarket; lock: LockAccount; preRawToSell: bigint }) {
+  const { conn, user, m, lock } = o;
+  const rules = await readMintRules(conn, m.preMint);
+  const trader = await traderAccount(user.toBase58());
+  const step = 10 ** m.baseLotDecimals;
+  const coverUnits = Number(lock.shortLots) / step;
+  let last: Error | null = null;
+  for (const maxAccounts of [40, 30, 24, -20]) {
+    try {
+      const quote = await jupQuote(m.preMint, USDC, o.preRawToSell, maxAccounts, 150);
+      const cover = await perpOrderIx({ rpcUrl: o.rpcUrl, authority: user.toBase58(), symbol: m.phoenixSymbol, side: "cover", units: coverUnits });
+      const swap = await jupSwap(conn, user.toBase58(), quote);
+      const ixs = [
+        ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }),
+        ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 20_000 }),
+        createAtaIdempotent(user, user, USDC, TOKEN),
+        beginIx(user, m, trader, "Unwind", 10_000, rules.multiplierE9),
+        ...swap.ixs,
+        cover.ix,
+        commitUnwindIx(user, m, trader, lock.address),
+      ];
+      const { blockhash } = await conn.getLatestBlockhash();
+      const tx = new VersionedTransaction(new TransactionMessage({ payerKey: user, recentBlockhash: blockhash, instructions: ixs }).compileToV0Message(swap.alts));
+      const bytes = tx.serialize().length;
+      if (bytes > 1232) throw new Error(`too large: ${bytes} bytes`);
+      return { tx, bytes, route: swap.route, usdcOut: Number(quote.outAmount) / 1e6, coverUnits: cover.units, coverPx: cover.px };
+    } catch (e: any) {
+      last = e;
+      if (!/too large|encoding overruns|exceeds/i.test(String(e?.message))) throw e;
+    }
+  }
+  throw last ?? new Error("Could not fit the unwind in one transaction");
+}
+
 // ---- decoding
 
 export type LockAccount = {
