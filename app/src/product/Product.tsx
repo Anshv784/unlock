@@ -32,10 +32,28 @@ export default function Product({ path }: { path: string }) {
 
   useEffect(() => {
     setRules(null);
-    readMintRules(conn, m.preMint).then(setRules).catch(() => {});
-    Promise.all([conn.getAccountInfo(PROGRAM_ID), conn.getAccountInfo(marketPda(m.preMint))])
-      .then(([p, mk]) => setLive({ program: !!p?.executable, market: !!mk }))
-      .catch(() => setLive({ program: false, market: false }));
+    setLive(null);
+    let on = true;
+    // Nothing can open without these, so keep trying through a dropped request or a rate limit.
+    const until = async <T,>(read: () => Promise<T>, set: (v: T) => void) => {
+      for (let wait = 1000; on; wait = Math.min(wait * 2, 15_000)) {
+        try {
+          const v = await read();
+          if (on) set(v);
+          return;
+        } catch {
+          await new Promise((r) => setTimeout(r, wait));
+        }
+      }
+    };
+    until(() => readMintRules(conn, m.preMint), setRules);
+    until(async () => {
+      const [p, mk] = await Promise.all([conn.getAccountInfo(PROGRAM_ID), conn.getAccountInfo(marketPda(m.preMint))]);
+      return { program: !!p?.executable, market: !!mk };
+    }, setLive);
+    return () => {
+      on = false;
+    };
   }, [m.key]);
 
   useEffect(() => {
@@ -440,7 +458,7 @@ function Ticket({ m, d, g, rules, wallet, live }: { m: GapMarket; d: MarketData;
         </div>
       ) : (
         <button className="btn btn-grad btn-lg full" disabled={!!block || phase.kind === "busy" || amount < 5 || (paper && !rules)} onClick={review}>
-          {phase.kind === "busy" ? phase.msg : block || `${paper ? "Try it on paper" : "Review lock"} · ${usd(amount, 0)}`}
+          {phase.kind === "busy" ? phase.msg : block || (paper && !rules ? "Reading the issuer's rules…" : `${paper ? "Try it on paper" : "Review lock"} · ${usd(amount, 0)}`)}
         </button>
       )}
       {phase.kind === "error" && (
