@@ -24,6 +24,8 @@ export type GapMarket = {
   phoenixAssetId: number;
   tickScale: number;
   baseLotDecimals: number;
+  /** Phoenix's top leverage tier. Liquidation starts at half of the margin it implies. */
+  maxLeverage: number;
   /** Listed shares one UI pre-IPO token converts into. */
   ratio: number;
   /** Final unlock of the underlying shares (conversion at 1:1 before fees). */
@@ -49,11 +51,12 @@ export const MARKETS: GapMarket[] = [
     phoenixAssetId: 110,
     tickScale: 100,
     baseLotDecimals: 2,
+    maxLeverage: 20,
     ratio: 1,
     unlock: 1811376000, // 2027-05-27
     ipo: "2026-11-20",
     issuer: "PreStocks",
-    color: "#ff8a5c",
+    color: "#ff5b36",
   },
   {
     key: "spacex",
@@ -70,11 +73,12 @@ export const MARKETS: GapMarket[] = [
     phoenixAssetId: 41,
     tickScale: 100,
     baseLotDecimals: 3,
+    maxLeverage: 15,
     ratio: 1,
     unlock: 1801526400, // 2027-02-02
     ipo: "2026-06-11",
     issuer: "PreStocks",
-    color: "#8fb8ff",
+    color: "#2f6fde",
   },
 ];
 

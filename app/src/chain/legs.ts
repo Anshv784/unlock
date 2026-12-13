@@ -62,8 +62,12 @@ export async function perpOrderIx(o: { rpcUrl: string; authority: string; symbol
 
 export type Quote = { inAmount: string; outAmount: string; priceImpactPct: string; routePlan: any[] };
 
+// Market makers that reprice off chain every slot. A local fork can't follow them, so fork mode routes around them.
+const LIVE_ONLY_DEXES = "BisonFi,GoonFi V2,GoonFi,HumidiFi,SolFi,SolFi V2,TesseraV,ZeroFi,AlphaQ,Scorch,Obric V2";
+const ON_FORK = (import.meta as any).env?.VITE_FORK === "1" || (typeof process !== "undefined" && process.env?.FORK === "1");
+
 export async function jupQuote(inputMint: string, outputMint: string, amount: bigint, maxAccounts = 40, slippageBps = 100): Promise<Quote> {
-  const q = new URLSearchParams({ inputMint, outputMint, amount: amount.toString(), slippageBps: String(slippageBps), maxAccounts: String(Math.abs(maxAccounts)), ...(maxAccounts < 0 ? { onlyDirectRoutes: "true" } : {}) });
+  const q = new URLSearchParams({ inputMint, outputMint, amount: amount.toString(), slippageBps: String(slippageBps), maxAccounts: String(Math.abs(maxAccounts)), ...(ON_FORK ? { excludeDexes: LIVE_ONLY_DEXES } : {}), ...(maxAccounts < 0 ? { onlyDirectRoutes: "true" } : {}) });
   const quote = await fetch(`${JUP}/quote?${q}`).then((r) => r.json());
   if (!quote.routePlan) throw new Error(quote.error ?? "No route");
   return quote;

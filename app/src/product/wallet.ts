@@ -56,7 +56,7 @@ export const lastWallet = () => localStorage.getItem("unlock-wallet");
 /** Fork mode only: act as a public wallet that has a Phoenix account. The fork skips signature checks,
  *  so "signing" just fills in a random signature to keep every transaction id unique. */
 export function forkTrader(publicKey: PublicKey): Connected {
-  const icon = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#6cf0c2"/><path d="M7 12h10M12 7v10" stroke="#0b0e1d" stroke-width="2.4" stroke-linecap="round"/></svg>');
+  const icon = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#17b26a"/><path d="M7 12h10M12 7v10" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>');
   return {
     name: "Fork trader",
     icon,

@@ -242,7 +242,7 @@ export default function Landing() {
           <div className="copy">
             <p className="kicker">01 · The lock</p>
             <h2 className="big">One transaction. Two legs. One gap.</h2>
-            <p className="lede">Unlock buys the token on Jupiter and shorts the same number of ANT shares on Phoenix, in one signed transaction. Whatever ANT does next, both legs move together, so the gap is what you hold.</p>
+            <p className="lede">Unlock buys the token on Jupiter and shorts the same number of ANT shares on Phoenix, in one signed transaction. The two legs move against each other, so you hold the gap and not a bet on ANT. The short needs collateral behind it to last until unlock day.</p>
             <ol className="legs">
               <li>
                 <b>Check</b> the token's fee, pause, multiplier and freeze rules
@@ -269,7 +269,7 @@ export default function Landing() {
             <p className="lede">
               Scroll through one made-up path: ANT falls hard by {fmt(bottom.ts, false)}, then recovers. At the bottom, $1,000 in the token alone is worth <b className="neg">{money(bottom.alone)}</b>. Locked, it's worth <b className="pos">{money(bottom.locked)}</b>, because the short gains what the token loses, and more.
             </p>
-            <p className="lede">The case on the left is the gap you locked. It fills as unlock day gets closer, whatever the price does.</p>
+            <p className="lede">The case on the left is the gap you locked. It fills as unlock day gets closer, as long as the short stays open.</p>
           </div>
         </div>
       </section>
@@ -401,7 +401,7 @@ function Risks() {
     ["Conversion", "It only pays if PreStocks delivers the shares at unlock. Their attestations say they are not audits."],
     ["Issuer controls", "The mint has a permanent delegate and a freeze authority. Unlock checks the rules when you lock, not after."],
     ["Funding", "The short pays or earns funding every hour, which moves the result a little."],
-    ["Margin", "If ANT rallies hard, add collateral on Phoenix or unwind early."],
+    ["Margin", "If ANT climbs past your collateral, Phoenix liquidates the short and the lock is gone. The app shows that price before you open."],
     ["Access", "Phoenix is gated and does not serve US persons."],
   ];
   return (

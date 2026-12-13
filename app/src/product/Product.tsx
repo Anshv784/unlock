@@ -11,18 +11,20 @@ import { buildLock, buildUnwind, fetchLocks, marketPda, readMintRules, PROGRAM_I
 import { readTrader, type TraderState } from "../chain/phoenixRead";
 import { useMarket, type MarketData } from "../lib/useMarket";
 import { walletBalances, calls } from "../lib/cg";
-import { gapModel, lockedReturn } from "../lib/model";
+import { biggestClimb, gapModel, lockedReturn, shortSafety } from "../lib/model";
+import { closePaper, paperLocks, planPaper, savePaper, type PaperLock, type PaperPlan } from "../chain/paper";
 import { usd, usdShort, pct, signed, num, date, short, txLink, addrLink } from "../lib/format";
 import { connect, disconnect, forkTrader, lastWallet, useWallets, type Connected } from "./wallet";
 import { FORK_TRADER, IS_FORK, syncFork } from "../chain/fork";
 import { ata } from "../chain/unlock";
+import { loadTable } from "../chain/table";
 import { USDC, TOKEN, TOKEN_2022 } from "../chain/markets";
 import "./product.css";
 
 export default function Product({ path }: { path: string }) {
   const key = path.split("/")[2] || "anthropic";
   const m = marketByKey(key);
-  const [wallet, setWallet] = useState<Connected | null>(null);
+  const [wallet, setWallet] = useState<Connected | null>(() => (IS_FORK ? forkTrader(FORK_TRADER) : null));
   const [rules, setRules] = useState<MintRules | null>(null);
   const [live, setLive] = useState<{ program: boolean; market: boolean } | null>(null);
   const d = useMarket(m, rules ? { feeBps: rules.feeBps, multiplier: rules.multiplier } : undefined);
@@ -37,6 +39,7 @@ export default function Product({ path }: { path: string }) {
   }, [m.key]);
 
   useEffect(() => {
+    if (IS_FORK) return; // the fork never touches a real wallet
     const name = lastWallet();
     const w = name && wallets.find((x) => x.name === name);
     if (w && !wallet) connect(w.wallet, true).then(setWallet).catch(() => {});
@@ -48,9 +51,6 @@ export default function Product({ path }: { path: string }) {
 
   return (
     <div className="app">
-      <div className="aurora dim" aria-hidden>
-        <i />
-      </div>
       <header className="topbar">
         <a href="/" onClick={(e) => link(e, "/")}>
           <Wordmark />
@@ -78,7 +78,7 @@ export default function Product({ path }: { path: string }) {
             <b>The gap, day by day</b>
             <CG what="market_chart" />
           </div>
-          <GapChart rows={d.history} unlock={m.unlock} marks={[{ t: Date.parse(m.ipo), label: `${m.listedSymbol} lists` }]} height={300} />
+          <GapChart rows={d.history} unlock={m.unlock} marks={[{ t: Date.parse(m.ipo), label: `${m.listedSymbol} lists` }]} height={innerWidth < 640 ? 560 : 300} />
           <HistoryFacts d={d} />
         </section>
 
@@ -207,8 +207,8 @@ function WalletButton({ wallet, setWallet }: { wallet: Connected | null; setWall
               <span className="g-dot ok" /> Fork trader (has a Phoenix account)
             </button>
           )}
-          {list.length === 0 && <p className="faint">No Solana wallet found in this browser. Install Phantom, Solflare or Backpack.</p>}
-          {list.map((w) => (
+          {!IS_FORK && list.length === 0 && <p className="faint">No Solana wallet found in this browser. Install Phantom, Solflare or Backpack.</p>}
+          {!IS_FORK && list.map((w) => (
             <button
               key={w.name}
               onClick={() =>
@@ -229,12 +229,13 @@ function WalletButton({ wallet, setWallet }: { wallet: Connected | null; setWall
 
 /* ---------- the ticket ---------- */
 
-type Phase = { kind: "idle" } | { kind: "busy"; msg: string } | { kind: "plan"; plan: LockPlan; sim: { ok: boolean; err?: string; cu?: number } } | { kind: "done"; sig: string } | { kind: "error"; msg: string; sig?: string };
+type Phase = { kind: "idle" } | { kind: "paper"; plan: PaperPlan } | { kind: "paper-done" } | { kind: "busy"; msg: string } | { kind: "plan"; plan: LockPlan; sim: { ok: boolean; err?: string; cu?: number }; at: number } | { kind: "done"; sig: string } | { kind: "error"; msg: string; sig?: string };
 
 function Ticket({ m, d, g, rules, wallet, live }: { m: GapMarket; d: MarketData; g: ReturnType<typeof gapModel> | null; rules: MintRules | null; wallet: Connected | null; live: { program: boolean; market: boolean } | null }) {
-  const [amount, setAmount] = useState(100);
+  const [amount, setAmount] = useState(IS_FORK ? 50 : 100);
   const [minGap, setMinGap] = useState(20);
   const [maxFee, setMaxFee] = useState(1.5);
+  const [cover, setCover] = useState(75); // collateral, as % of the short
   const [trader, setTrader] = useState<TraderState | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
 
@@ -242,51 +243,77 @@ function Ticket({ m, d, g, rules, wallet, live }: { m: GapMarket; d: MarketData;
     setTrader(null);
     if (wallet) readTrader(conn, wallet.publicKey).then(setTrader).catch(() => {});
   }, [wallet?.publicKey.toBase58()]);
-  useEffect(() => setPhase({ kind: "idle" }), [m.key, amount, minGap, maxFee]);
+  useEffect(() => setPhase({ kind: "idle" }), [m.key, amount, minGap, maxFee, cover]);
+  useEffect(() => setMinGap(m.key === "spacex" ? 10 : 20), [m.key]);
 
   const funding = d.phoenix?.fundingApr ?? 0;
   const net = g ? lockedReturn(g, funding) : 0;
-  const shares = g && d.live ? amount / d.live.pre / (1 + 0) * (1 - (rules?.feeBps ?? 100) / 10_000) * m.ratio : 0;
-  const margin = shares * (d.phoenix?.mark ?? 0) * 0.15;
+  const shares = g && d.live ? (amount / d.live.pre) * (1 - (rules?.feeBps ?? 100) / 10_000) * m.ratio : 0;
+  const margin = shares * (d.phoenix?.mark ?? 0) * (cover / 100);
   const ready = live?.program && live?.market;
+  // Without a wallet, or before the program is on mainnet, the ticket trades on paper.
+  const paper = !IS_FORK && (!wallet || (!!live && !ready));
+  const safety = shortSafety({ entry: d.phoenix?.mark ?? 0, collateralPct: cover / 100, maxLeverage: m.maxLeverage });
+  const climb = useMemo(() => biggestClimb(d.history), [d.history]);
 
   let block = "";
-  if (!wallet) block = "Connect a wallet to lock";
-  else if (live && !ready) block = "Program not live on mainnet yet";
-  else if (trader && !trader.exists) block = "You need a Phoenix account";
-  else if (trader && trader.collateral < margin) block = `Add ${usd(margin - trader.collateral)} collateral on Phoenix`;
+  if (!paper && !wallet) block = "Connect a wallet to lock";
+  else if (!paper && live && !ready) block = "Program not live on mainnet yet";
+  else if (!paper && trader && !trader.exists) block = "You need a Phoenix account";
+  else if (!paper && trader && trader.collateral < margin) block = `Add ${usd(margin - trader.collateral)} collateral on Phoenix`;
   else if (rules?.paused) block = "The issuer has paused transfers";
   else if (rules && rules.feeBps > maxFee * 100) block = `Issuer fee ${rules.feeBps / 100}% is above your limit`;
   else if (g && g.gap * 100 < minGap) block = `The gap is below your ${minGap}% minimum`;
 
   const review = async () => {
-    if (!wallet) return;
-    setPhase({ kind: "busy", msg: "Routing the buy on Jupiter and sizing the short on Phoenix…" });
-    try {
-      const plan = await buildLock({ conn, rpcUrl: RPC_URL, user: wallet.publicKey, m, usdc: amount, minGapBps: Math.round(minGap * 100), maxFeeBps: Math.round(maxFee * 100) });
-      if (IS_FORK) {
-        setPhase({ kind: "busy", msg: "Syncing the fork with mainnet…" });
-        await syncFork(conn, plan.tx, await forkKeep(wallet.publicKey, m));
+    if (paper) {
+      if (!rules) return;
+      setPhase({ kind: "busy", msg: "Quoting Jupiter, testing the short on mainnet…" });
+      try {
+        setPhase({ kind: "paper", plan: await planPaper({ conn, rpcUrl: RPC_URL, m, usdc: amount, rules, minGap, maxFee, collateralPct: cover / 100 }) });
+      } catch (e: any) {
+        setPhase({ kind: "error", msg: e.message });
       }
-      setPhase({ kind: "busy", msg: "Simulating the whole transaction…" });
-      const s = await conn.simulateTransaction(plan.tx, { sigVerify: false, replaceRecentBlockhash: true });
-      const err = s.value.err ? (s.value.logs ?? []).find((l) => l.includes("Error Message"))?.split("Error Message: ")[1] ?? JSON.stringify(s.value.err) : undefined;
-      setPhase({ kind: "plan", plan, sim: { ok: !s.value.err, err, cu: s.value.unitsConsumed } });
+      return;
+    }
+    if (!wallet) return;
+    try {
+      setPhase(await prepare(wallet));
     } catch (e: any) {
       setPhase({ kind: "error", msg: e.message });
     }
   };
-  const send = async (plan: LockPlan) => {
+  /** Build the whole transaction and simulate it. */
+  const prepare = async (w: Connected) => {
+    setPhase({ kind: "busy", msg: "Routing the buy on Jupiter and sizing the short on Phoenix…" });
+    const plan = await buildLock({ conn, rpcUrl: RPC_URL, user: w.publicKey, m, usdc: amount, minGapBps: Math.round(minGap * 100), maxFeeBps: Math.round(maxFee * 100), ownAlts: await loadTable(conn) });
+    let s!: Awaited<ReturnType<typeof conn.simulateTransaction>>;
+    for (let i = 0; i < (IS_FORK ? 3 : 1); i++) {
+      if (IS_FORK) {
+        setPhase({ kind: "busy", msg: "Syncing the fork with mainnet…" });
+        await syncFork(conn, plan.tx, await forkKeep(w.publicKey, m));
+      }
+      setPhase({ kind: "busy", msg: "Simulating the whole transaction…" });
+      s = await conn.simulateTransaction(plan.tx, { sigVerify: false, replaceRecentBlockhash: true });
+      if (!s.value.err) break;
+    }
+    const err = s.value.err ? (s.value.logs ?? []).find((l) => l.includes("Error Message"))?.split("Error Message: ")[1] ?? JSON.stringify(s.value.err) : undefined;
+    return { kind: "plan" as const, plan, sim: { ok: !s.value.err, err, cu: s.value.unitsConsumed }, at: Date.now() };
+  };
+  const send = async (reviewed: Extract<Phase, { kind: "plan" }>) => {
     if (!wallet) return;
     try {
+      // Quotes go stale while a review sits open, so refresh an old one. Your minimum gap still applies.
+      const p = Date.now() - reviewed.at > 15_000 ? await prepare(wallet) : reviewed;
+      if (!p.sim.ok) return setPhase(p);
       setPhase({ kind: "busy", msg: "Waiting for your wallet…" });
-      const signed = await wallet.sign(plan.tx);
+      const signed = await wallet.sign(p.plan.tx);
       setPhase({ kind: "busy", msg: "Sending…" });
       const sig = await sendAndConfirm(signed, () => setPhase({ kind: "busy", msg: "Confirming on Solana…" }));
       setPhase({ kind: "done", sig });
       window.dispatchEvent(new Event("unlock:refresh"));
     } catch (e: any) {
-      setPhase({ kind: "error", msg: e.message, sig: e.sig });
+      setPhase({ kind: "error", msg: e.err ? "The price moved before this landed, so both legs were reverted. Only the network fee was spent." : e.message, sig: e.sig });
     }
   };
 
@@ -294,7 +321,7 @@ function Ticket({ m, d, g, rules, wallet, live }: { m: GapMarket; d: MarketData;
     <section className="panel ticket">
       <div className="panel-head">
         <b>Lock the gap</b>
-        <span className="chip">1 transaction</span>
+        <span className="chip">{paper ? "paper · live prices" : "1 transaction"}</span>
       </div>
 
       <label className="field">
@@ -324,7 +351,7 @@ function Ticket({ m, d, g, rules, wallet, live }: { m: GapMarket; d: MarketData;
           <span className="leg-n listed-bg">Short</span>
           <div>
             <b className="mono">{shares ? num(shares, m.baseLotDecimals) : "—"} {m.listedSymbol}</b>
-            <span className="faint">on Phoenix at {d.phoenix ? usd(d.phoenix.mark) : "—"} · margin ≈ {usd(margin)}</span>
+            <span className="faint">on Phoenix at {d.phoenix ? usd(d.phoenix.mark) : "—"} </span>
           </div>
         </div>
       </div>
@@ -334,10 +361,24 @@ function Ticket({ m, d, g, rules, wallet, live }: { m: GapMarket; d: MarketData;
         <Row k="Issuer fee, in and out" v={rules ? `${rules.feeBps / 100}% + ${rules.feeBps / 100}%` : "—"} />
         <Row k={`Funding to unlock (${pct(funding, 1)}/yr)`} v={g ? signed(funding * g.years, 2) : "—"} tone={funding >= 0 ? "pos" : "neg"} />
         <Row k="Locked return at unlock" v={g ? `${signed(net)} · ${usd(amount * net)}` : "—"} tone="gold" strong />
+        <Row k="On everything you put in" v={g && margin ? `${signed((amount * net) / (amount + margin))} on ${usd(amount + margin, 0)}` : "—"} />
+      </div>
+
+      <div className="safety">
+        <label className="slider">
+          <span>
+            Collateral behind the short <b className="mono">{usd(margin, 0)}</b>
+          </span>
+          <input type="range" min={10} max={150} step={5} value={cover} onChange={(e) => setCover(Number(e.target.value))} aria-label="Collateral behind the short, percent" />
+        </label>
+        <p className={safety.rise < climb ? "warn" : ""}>
+          The short is liquidated if {m.listedSymbol} rises <b>{pct(safety.rise, 0)}</b> to {usd(safety.price, 0)}. Its biggest climb within 30 days so far is <b>{pct(climb, 0)}</b>.
+          {safety.rise < climb ? " Add collateral." : ""}
+        </p>
       </div>
 
       <details className="limits">
-        <summary>Your limits, checked onchain</summary>
+        <summary>Your limits{paper ? "" : ", checked onchain"}</summary>
         <label className="slider">
           <span>
             Minimum gap <b className="mono">{minGap}%</b>
@@ -352,13 +393,41 @@ function Ticket({ m, d, g, rules, wallet, live }: { m: GapMarket; d: MarketData;
         </label>
       </details>
 
-      {phase.kind === "plan" ? (
+      {phase.kind === "paper" ? (
+        <div className="review">
+          {phase.plan.checks.map((c) => (
+            <div className="g-row" key={c.label}>
+              <span className={`g-dot ${c.ok ? "ok" : "warn"}`} />
+              <span>{c.label}</span>
+              <b className="mono">{c.value}</b>
+            </div>
+          ))}
+          <Row k="Buy" v={`${num(phase.plan.lock.tokens, 4)} ${m.preSymbol}`} />
+          <Row k="Route" v={phase.plan.lock.route} />
+          <Row k="Short" v={`${num(phase.plan.lock.short, m.baseLotDecimals)} ${m.listedSymbol} at ${usd(phase.plan.lock.entry)}`} />
+          <button
+            className="btn btn-grad btn-lg full"
+            disabled={!phase.plan.ok}
+            onClick={() => {
+              savePaper(phase.plan.lock);
+              setPhase({ kind: "paper-done" });
+              window.dispatchEvent(new Event("unlock:refresh"));
+            }}
+          >
+            {phase.plan.ok ? "Open paper lock" : "A check failed, nothing opened"}
+          </button>
+        </div>
+      ) : phase.kind === "paper-done" ? (
+        <div className="done">
+          <b className="pos">Paper lock open.</b> Follow it under Your locks. No money moved.
+        </div>
+      ) : phase.kind === "plan" ? (
         <div className="review">
           <Row k="Route" v={phase.plan.route} />
           <Row k="Transaction size" v={`${phase.plan.bytes} / 1232 bytes`} />
           <Row k="Quoted gap" v={pct(phase.plan.gapBps / 10_000, 2)} tone="pos" />
           <Row k="Simulation" v={phase.sim.ok ? `passes · ${num((phase.sim.cu ?? 0) / 1000, 0)}k CU` : phase.sim.err ?? "fails"} tone={phase.sim.ok ? "pos" : "neg"} />
-          <button className="btn btn-grad btn-lg full" disabled={!phase.sim.ok} onClick={() => send(phase.plan)}>
+          <button className="btn btn-grad btn-lg full" disabled={!phase.sim.ok} onClick={() => send(phase)}>
             Sign and lock
           </button>
         </div>
@@ -370,8 +439,8 @@ function Ticket({ m, d, g, rules, wallet, live }: { m: GapMarket; d: MarketData;
           </a>
         </div>
       ) : (
-        <button className="btn btn-grad btn-lg full" disabled={!!block || phase.kind === "busy" || amount < 5} onClick={review}>
-          {phase.kind === "busy" ? phase.msg : block || `Review lock · ${usd(amount, 0)}`}
+        <button className="btn btn-grad btn-lg full" disabled={!!block || phase.kind === "busy" || amount < 5 || (paper && !rules)} onClick={review}>
+          {phase.kind === "busy" ? phase.msg : block || `${paper ? "Try it on paper" : "Review lock"} · ${usd(amount, 0)}`}
         </button>
       )}
       {phase.kind === "error" && (
@@ -384,6 +453,7 @@ function Ticket({ m, d, g, rules, wallet, live }: { m: GapMarket; d: MarketData;
           )}
         </p>
       )}
+      {paper && phase.kind !== "paper-done" && <p className="fine">Paper uses a live Jupiter quote and tests the short against Phoenix on mainnet. Nothing is signed or sent. The onchain program runs on a mainnet fork; the README shows how to start it.</p>}
       {trader?.exists && (
         <p className="fine">
           Phoenix collateral <b className="mono">{usd(trader.collateral)}</b> ·{" "}
@@ -544,11 +614,30 @@ function Positions({ m, wallet, pre, listed, rules }: { m: GapMarket; wallet: Co
     if (!wallet) return;
     try {
       setBusy(l.address.toBase58());
-      const plan = await buildUnwind({ conn, rpcUrl: RPC_URL, user: wallet.publicKey, m, lock: l, preRawToSell: l.preRaw });
+      const plan = await buildUnwind({ conn, rpcUrl: RPC_URL, user: wallet.publicKey, m, lock: l, preRawToSell: l.preRaw, ownAlts: await loadTable(conn) });
       if (IS_FORK) await syncFork(conn, plan.tx, [...(await forkKeep(wallet.publicKey, m)), l.address]);
       const sig = await sendAndConfirm(await wallet.sign(plan.tx));
       alertLike(`Unwound: ${sig}`);
       load();
+    } catch (e: any) {
+      alertLike(e.message);
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const [paper, setPaper] = useState<PaperLock[]>(paperLocks);
+  useEffect(() => {
+    const f = () => setPaper(paperLocks());
+    addEventListener("unlock:refresh", f);
+    return () => removeEventListener("unlock:refresh", f);
+  }, []);
+  const onPaper = paper.filter((l) => l.market === m.key);
+  const close = async (l: PaperLock) => {
+    try {
+      setBusy(String(l.id));
+      savePaper(await closePaper(l, m, listed));
+      setPaper(paperLocks());
     } catch (e: any) {
       alertLike(e.message);
     } finally {
@@ -561,11 +650,11 @@ function Positions({ m, wallet, pre, listed, rules }: { m: GapMarket; wallet: Co
     <section className="panel positions">
       <div className="panel-head">
         <b>Your locks</b>
-        <span className="faint">receipts written by the program</span>
+        <span className="faint">{onPaper.length && !mine.length ? "paper locks, saved in this browser" : "receipts written by the program"}</span>
       </div>
-      {!wallet && <p className="faint">Connect a wallet to see your locks.</p>}
-      {wallet && locks && mine.length === 0 && <p className="faint">No locks on {m.company} yet.</p>}
-      {mine.length > 0 && (
+      {!wallet && onPaper.length === 0 && <p className="faint">No locks yet. Open one on paper, or connect a wallet to see yours.</p>}
+      {wallet && locks && mine.length + onPaper.length === 0 && <p className="faint">No locks on {m.company} yet.</p>}
+      {mine.length + onPaper.length > 0 && (
         <table className="tbl">
           <thead>
             <tr>
@@ -581,7 +670,7 @@ function Positions({ m, wallet, pre, listed, rules }: { m: GapMarket; wallet: Co
           <tbody>
             {mine.map((l) => {
               const tokenNow = (l.shares / m.ratio) * pre * (1 - (rules?.feeBps ?? 100) / 10_000);
-              const shortPnl = l.shares * (l.refPx - listed);
+              const shortPnl = l.closedAt ? l.hedgePnl : l.shares * (l.refPx - listed);
               const net = l.closedAt ? l.proceedsUsdc + l.hedgePnl - l.costUsdc : tokenNow + shortPnl - l.costUsdc;
               return (
                 <tr key={l.address.toBase58()}>
@@ -599,7 +688,7 @@ function Positions({ m, wallet, pre, listed, rules }: { m: GapMarket; wallet: Co
                   </td>
                   <td className="mono pos">{pct(l.gapBps / 10_000, 2)}</td>
                   <td className="mono">{l.closedAt ? "—" : usd(tokenNow)}</td>
-                  <td className={`mono ${shortPnl >= 0 ? "pos" : "neg"}`}>{l.closedAt ? usd(l.hedgePnl) : usd(shortPnl)}</td>
+                  <td className={`mono ${shortPnl >= 0 ? "pos" : "neg"}`}>{usd(shortPnl)}</td>
                   <td className={`mono ${net >= 0 ? "pos" : "neg"}`}>{usd(net)}</td>
                   <td>
                     {l.closedAt ? (
@@ -607,6 +696,35 @@ function Positions({ m, wallet, pre, listed, rules }: { m: GapMarket; wallet: Co
                     ) : (
                       <button className="btn btn-sm btn-ghost" disabled={!!busy} onClick={() => unwind(l)}>
                         {busy === l.address.toBase58() ? "Unwinding…" : "Unwind"}
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+            {onPaper.map((l) => {
+              const tokenNow = l.tokens * pre * (1 - (rules?.feeBps ?? 100) / 10_000);
+              const shortPnl = l.closedAt ? l.shortPnl! : l.short * (l.entry - listed);
+              const net = (l.closedAt ? l.proceeds! : tokenNow) + shortPnl - l.usdc;
+              return (
+                <tr key={l.id}>
+                  <td>
+                    {date(l.openedAt)} <span className="chip tiny">paper</span>
+                  </td>
+                  <td className="mono">
+                    {usd(l.usdc)}
+                    <div className="faint sm">{num(l.short, 3)} {m.listedSymbol}</div>
+                  </td>
+                  <td className="mono pos">{pct(l.gap, 2)}</td>
+                  <td className="mono">{usd(l.closedAt ? l.proceeds! : tokenNow)}</td>
+                  <td className={`mono ${shortPnl >= 0 ? "pos" : "neg"}`}>{usd(shortPnl)}</td>
+                  <td className={`mono ${net >= 0 ? "pos" : "neg"}`}>{usd(net)}</td>
+                  <td>
+                    {l.closedAt ? (
+                      <span className="chip">closed</span>
+                    ) : (
+                      <button className="btn btn-sm btn-ghost" disabled={!!busy} onClick={() => close(l)}>
+                        {busy === String(l.id) ? "Closing…" : "Close"}
                       </button>
                     )}
                   </td>

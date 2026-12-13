@@ -8,3 +8,4 @@ video/
 .vercel
 .DS_Store
 .surfpool
+app/public/table.json

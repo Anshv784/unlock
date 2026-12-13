@@ -1,6 +1,7 @@
 // The gap, priced. All inputs come from CoinGecko (prices) and the mint (fee); nothing here is a guess
 // except the risk-free rate, which is stated.
 
+export const PERP_TAKER_FEE = 0.00035; // Phoenix taker fee on ANT and SPCX
 export const RISK_FREE = 0.045; // USD cash rate used to discount the conversion payout
 
 export type GapModel = {
@@ -36,7 +37,23 @@ export function fundingAnnual(points: { amount: number; mark: number }[]) {
 }
 
 /** What a lock pays: the gap at entry, less fees, plus or minus funding to unlock. Per $1 of pre-IPO bought. */
-export function lockedReturn(g: GapModel, fundingApr: number, perpFeeBps = 3.5) {
-  const perp = (2 * perpFeeBps) / 10_000;
+export function lockedReturn(g: GapModel, fundingApr: number) {
+  const perp = 2 * PERP_TAKER_FEE;
   return g.convertReturn + fundingApr * g.years * (1 + g.convertReturn) - perp * (1 + g.convertReturn);
+}
+
+/** Where the short gets liquidated. The token's gain doesn't help here: it sits in your wallet, not on Phoenix.
+ *  Equity = collateral + entry − price (per share) hits maintenance × price. */
+export function shortSafety(o: { entry: number; collateralPct: number; maxLeverage: number }) {
+  const maintenance = 0.5 / o.maxLeverage;
+  const price = (o.entry * (1 + o.collateralPct)) / (1 + maintenance);
+  return { price, rise: price / o.entry - 1 };
+}
+
+/** The biggest climb the listed share has made inside any window of `days`, from daily closes. */
+export function biggestClimb(rows: { t: number; listed: number }[], days = 30) {
+  let best = 0;
+  for (let i = 0; i < rows.length; i++)
+    for (let j = i + 1; j < rows.length && rows[j].t - rows[i].t <= days * 86_400_000; j++) best = Math.max(best, rows[j].listed / rows[i].listed - 1);
+  return best;
 }

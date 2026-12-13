@@ -3,11 +3,10 @@
 // shorts the listed stock on Phoenix, and lets the Unlock program verify both legs in one transaction.
 //
 //   surfpool start --network mainnet --skip-signature-verification --no-tui --no-studio --no-deploy -y
-//   solana program deploy target/deploy/unlock.so --program-id target/deploy/unlock-keypair.json -u localhost
-//   npx tsx scripts/fork-test.ts [anthropic|spacex] [usd]
+//   npm run fork:setup
+//   npm run test:fork -- [anthropic|spacex] [usd]
 import { Connection, Keypair, PublicKey, Transaction, sendAndConfirmRawTransaction } from "@solana/web3.js";
-import { readFileSync } from "fs";
-import { homedir } from "os";
+import { existsSync, readFileSync } from "fs";
 import { MARKETS, USDC, TOKEN } from "../app/src/chain/markets";
 import { ata, buildLock, decodeLock, initMarketIx, lockPda, marketPda, readMintRules } from "../app/src/chain/unlock";
 
@@ -18,7 +17,7 @@ const m = MARKETS.find((x) => x.key === (process.argv[2] ?? "anthropic"))!;
 const usd = Number(process.argv[3] ?? 25);
 // A mainnet wallet with a registered Phoenix trader account (public, from Phoenix's own transactions).
 const WHO = new PublicKey(process.env.WHO ?? "3rfdTMbT31U3b9bq1zwJZ4Jbg7feEJHRC7UtHnEAypX5");
-const admin = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(homedir() + "/.config/solana/id.json", "utf8"))));
+const admin = Keypair.generate();
 
 const rpc = (method: string, params: any[]) => fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) }).then((r) => r.json());
 
@@ -54,7 +53,9 @@ async function main() {
   const rules = await readMintRules(conn, m.preMint);
   console.log("mint rules", rules);
 
-  const plan = await buildLock({ conn, rpcUrl: MAINNET, user: WHO, m, usdc: usd, minGapBps: Number(process.env.MINGAP ?? 500), maxFeeBps: Number(process.env.MAXFEE ?? 150) });
+  const table = existsSync("app/public/table.json") ? JSON.parse(readFileSync("app/public/table.json", "utf8")).table : null;
+  const own = table ? (await conn.getAddressLookupTable(new PublicKey(table))).value : null;
+  const plan = await buildLock({ conn, ownAlts: own ? [own] : [], rpcUrl: MAINNET, user: WHO, m, usdc: usd, minGapBps: Number(process.env.MINGAP ?? 500), maxFeeBps: Number(process.env.MAXFEE ?? 150) });
   console.log(`plan: ${plan.bytes} bytes, route ${plan.route}, expect ${plan.expectedUi.toFixed(4)} ${m.preSymbol}, short ${plan.shortUnits} ${m.phoenixSymbol} @ ${plan.refPx}, quoted gap ${(plan.gapBps / 100).toFixed(2)}%`);
   // The fork clones accounts once; re-pull every account the transaction touches so prices and Phoenix state are live.
   const keys = plan.tx.message.getAccountKeys({ addressLookupTableAccounts: await alts(plan.tx) });

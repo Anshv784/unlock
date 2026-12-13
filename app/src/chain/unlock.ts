@@ -81,6 +81,13 @@ export function initMarketIx(admin: PublicKey, m: GapMarket) {
   ]);
 }
 
+/** Route sizes to try, widest first. Smaller ones give up a little price to fit both legs in 1,232 bytes. */
+const ACCOUNT_BUDGETS = [40, 36, 33, 30, 27, 24, 20, -20];
+const TOO_LARGE = /too large|encoding overruns|exceeds/i;
+/** Keep looking after a route that is too large, or a budget with no route. Any other error is real. */
+const canRetry = (e: any) => TOO_LARGE.test(String(e?.message)) || /no routes? found/i.test(String(e?.message));
+const worse = (a: Error | null, b: Error) => (a && TOO_LARGE.test(a.message) ? a : b);
+
 type Mode = "Open" | "HedgeHeld" | "Unwind";
 export function beginIx(user: PublicKey, m: GapMarket, trader: PublicKey, mode: Mode, maxFeeBps: number, multiplierE9: bigint) {
   return ix("begin", { args: { mode: { [mode]: {} }, max_fee_bps: maxFeeBps, multiplier_e9: new BN(multiplierE9.toString()) } }, [
@@ -180,12 +187,11 @@ export async function buildLock(o: {
   const trader = await traderAccount(user.toBase58());
   const amount = BigInt(Math.round(o.usdc * 1e6));
   let last: Error | null = null;
-  for (const maxAccounts of [40, 30, 24, -20]) {
+  for (const maxAccounts of ACCOUNT_BUDGETS) {
     try {
       const quote = await jupQuote(USDC, m.preMint, amount, maxAccounts, 150);
-      // Raw units out, net of the issuer's transfer fee, in UI tokens (scaled by the multiplier).
-      const outRaw = Number(quote.outAmount) * (1 - rules.feeBps / 10_000);
-      const ui = (outRaw / 10 ** rules.decimals) * rules.multiplier;
+      // Jupiter's outAmount is already net of the issuer's transfer fee. Scale raw units to UI tokens.
+      const ui = (Number(quote.outAmount) / 10 ** rules.decimals) * rules.multiplier;
       const shares = ui * m.ratio;
       const short = await perpOrderIx({ rpcUrl: o.rpcUrl, authority: user.toBase58(), symbol: m.phoenixSymbol, side: "short", units: shares, ref: o.refPx });
       const swap = await jupSwap(conn, user.toBase58(), quote);
@@ -219,23 +225,23 @@ export async function buildLock(o: {
         priceImpactPct: Number(quote.priceImpactPct) * 100,
       };
     } catch (e: any) {
-      last = e;
-      if (!/too large|encoding overruns|exceeds/i.test(String(e?.message))) throw e;
+      if (!canRetry(e)) throw e;
+      last = worse(last, e);
     }
   }
-  throw last ?? new Error("Could not fit the lock in one transaction");
+  throw TOO_LARGE.test(last?.message ?? "") ? new Error("No route small enough to fit both legs in one transaction right now. Try again in a moment.") : last!;
 }
 
 
 /** Close a lock early: sell the pre-IPO token back to USDC and cover the short, in one transaction. */
-export async function buildUnwind(o: { conn: Connection; rpcUrl: string; user: PublicKey; m: GapMarket; lock: LockAccount; preRawToSell: bigint }) {
+export async function buildUnwind(o: { conn: Connection; rpcUrl: string; user: PublicKey; m: GapMarket; lock: LockAccount; preRawToSell: bigint; ownAlts?: AddressLookupTableAccount[] }) {
   const { conn, user, m, lock } = o;
   const rules = await readMintRules(conn, m.preMint);
   const trader = await traderAccount(user.toBase58());
   const step = 10 ** m.baseLotDecimals;
   const coverUnits = Number(lock.shortLots) / step;
   let last: Error | null = null;
-  for (const maxAccounts of [40, 30, 24, -20]) {
+  for (const maxAccounts of ACCOUNT_BUDGETS) {
     try {
       const quote = await jupQuote(m.preMint, USDC, o.preRawToSell, maxAccounts, 150);
       const cover = await perpOrderIx({ rpcUrl: o.rpcUrl, authority: user.toBase58(), symbol: m.phoenixSymbol, side: "cover", units: coverUnits });
@@ -250,16 +256,16 @@ export async function buildUnwind(o: { conn: Connection; rpcUrl: string; user: P
         commitUnwindIx(user, m, trader, lock.address),
       ];
       const { blockhash } = await conn.getLatestBlockhash();
-      const tx = new VersionedTransaction(new TransactionMessage({ payerKey: user, recentBlockhash: blockhash, instructions: ixs }).compileToV0Message(swap.alts));
+      const tx = new VersionedTransaction(new TransactionMessage({ payerKey: user, recentBlockhash: blockhash, instructions: ixs }).compileToV0Message([...swap.alts, ...(o.ownAlts ?? [])]));
       const bytes = tx.serialize().length;
       if (bytes > 1232) throw new Error(`too large: ${bytes} bytes`);
       return { tx, bytes, route: swap.route, usdcOut: Number(quote.outAmount) / 1e6, coverUnits: cover.units, coverPx: cover.px };
     } catch (e: any) {
-      last = e;
-      if (!/too large|encoding overruns|exceeds/i.test(String(e?.message))) throw e;
+      if (!canRetry(e)) throw e;
+      last = worse(last, e);
     }
   }
-  throw last ?? new Error("Could not fit the unwind in one transaction");
+  throw TOO_LARGE.test(last?.message ?? "") ? new Error("No route small enough to fit both legs in one transaction right now. Try again in a moment.") : last!;
 }
 
 // ---- decoding

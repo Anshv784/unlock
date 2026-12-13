@@ -137,12 +137,14 @@ body:has(.landing) { background: #f6f4ef; }
 .foot { max-width: 1180px; margin: 120px auto 0; padding: 30px 4vw 40px; display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
 
 @media (max-width: 900px) {
+  .scene-layer { bottom: auto; height: 54vh; }
   .chrome-nav, .chrome-live { display: none; }
   .chrome .btn { margin-left: auto; }
   .act-screen { align-items: flex-end; padding-bottom: 6vh; }
   .copy { background: rgba(246, 244, 239, 0.85); backdrop-filter: blur(10px); padding: 18px; border-radius: 20px; }
   .lede { font-size: 16px; }
-  .ledger { left: 16px; right: 16px; width: auto; top: 70px; bottom: auto; }
+  .ledger .meter, .ledger-note { display: none; }
+  .ledger { padding: 12px 14px; left: 16px; right: 16px; width: auto; top: 70px; bottom: auto; }
   .stats, .gaps { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 560px) { .stats, .gaps { grid-template-columns: 1fr; } }

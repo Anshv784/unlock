@@ -9,7 +9,7 @@
     "fork:setup": "tsx scripts/fork-setup.ts",
     "build": "tsc --noEmit -p . && vite build",
     "preview": "vite preview --host",
-    "test:fork": "tsx scripts/fork-test.ts"
+    "test:fork": "FORK=1 tsx scripts/fork-test.ts"
   },
   "dependencies": {
     "@coral-xyz/anchor": "^0.32.1",

@@ -60,12 +60,12 @@ export function GapChart({ rows, height = 260, ratio = 1, unlock, marks = [], co
       <svg ref={box} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
         <defs>
           <linearGradient id="gapfill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#6cf0c2" stopOpacity="0.32" />
-            <stop offset="1" stopColor="#b48cff" stopOpacity="0.08" />
+            <stop offset="0" stopColor="#17b26a" stopOpacity="0.2" />
+            <stop offset="1" stopColor="#17b26a" stopOpacity="0.06" />
           </linearGradient>
           <linearGradient id="preline" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0" stopColor="#ff5f8a" />
-            <stop offset="1" stopColor="#ff9a6b" />
+            <stop offset="0" stopColor="#ff5b36" />
+            <stop offset="1" stopColor="#ff5b36" />
           </linearGradient>
         </defs>
         {!compact &&
