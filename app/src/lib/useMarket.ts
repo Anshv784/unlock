@@ -23,8 +23,8 @@ async function phoenixStats(sym: string) {
     fetch(`${PHOENIX_API}/v1/market/${sym}/mark-price`).then((r) => r.json()),
     fetch(`${PHOENIX_API}/v1/funding/overview/${sym}`).then((r) => r.json()),
   ]);
-  // average hourly funding over the window, per unit, as a yearly rate the short receives
-  const pts = (fund.points ?? []).slice(-24 * 14) as { fundingAmountPerUnit: string; markPrice: string }[];
+  // average hourly funding over the last 7 days (all the API returns), per unit, as a yearly rate the short receives
+  const pts = (fund.points ?? []).slice(-24 * 7) as { fundingAmountPerUnit: string; markPrice: string }[];
   const hourly = pts.length ? pts.reduce((s, p) => s + Number(p.fundingAmountPerUnit) / Number(p.markPrice), 0) / pts.length : 0;
   return { mark: Number(mark.markPrice?.price ?? 0), fundingApr: hourly * 24 * 365, oi: 0 };
 }
