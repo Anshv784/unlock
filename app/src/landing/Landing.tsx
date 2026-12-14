@@ -1,23 +1,33 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Lenis from "lenis";
-import { Scene, type Stage } from "./Scene";
+import { CUE, Film, clamp01, fit } from "./film/Film";
 import { buildStory, dayAt } from "./story";
+import { Footer, Gaps, Proof, Risks, fmt, type Px } from "./Below";
 import { CG_LOGO } from "../ui/CG";
-import { Mark } from "../ui/Logo";
+import { Wordmark } from "../ui/Logo";
 import { link } from "../lib/router";
 import { MARKETS } from "../chain/markets";
-import { gapHistory, livePrices } from "../lib/cg";
+import { livePrices } from "../lib/cg";
 import { usd, pct } from "../lib/format";
 import "./landing.css";
 
-const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
-const fit = (v: number, a: number, b: number) => clamp01((v - a) / (b - a));
+/**
+ * One canal lock, filmed in one take and driven by scroll. Water heights are to scale with live prices:
+ * the lake is one ANT share, the low water is what the token costs today.
+ */
 const ANT = MARKETS[0];
-const fmt = (ts: number, year = true) => new Date(ts * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", ...(year ? { year: "numeric" } : {}) });
 const money = (v: number) => "$" + Math.round(v).toLocaleString("en-US");
 const days = (ts: number) => Math.max(0, Math.round((ANT.unlock - ts) / 86_400));
 
-type Px = { pre: number; listed: number };
+// when each caption is on screen, in scroll position 0..1
+const ACTS: [number, number][] = [
+  [-1, 0.085],
+  [0.15, 0.272],
+  [0.338, 0.448],
+  [0.5, 0.655],
+  [0.7, 0.79],
+  [0.9, 2],
+];
 
 function useLive() {
   const [v, setV] = useState<Record<string, Px>>({});
@@ -45,407 +55,274 @@ export default function Landing() {
   const end = story[story.length - 1];
   const gap0 = 1 - start.pre / start.listed;
 
-  const stage = useRef<Stage>({ intro: 0, lock: 0, fill: 0, ratio0: 1 - gap0, paid: 0, mx: 0, my: 0, narrow: false });
-  stage.current.ratio0 = 1 - gap0;
   const storyRef = useRef(story);
   storyRef.current = story;
+  const ratio = useRef(1 - gap0);
+  ratio.current = 1 - gap0;
+
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const reel = useRef<HTMLElement>(null);
+  const bar = useRef<HTMLElement>(null);
+  const sink = useRef<HTMLDivElement>(null);
   const acts = useRef<(HTMLElement | null)[]>([]);
-  const after = useRef<HTMLDivElement>(null);
-  const layer = useRef<HTMLDivElement>(null);
-  const chrome = useRef<HTMLElement>(null);
-  const pins = { share: useRef<HTMLDivElement>(null), token: useRef<HTMLDivElement>(null), gap: useRef<HTMLDivElement>(null) };
-  const r = {
-    share: useRef<HTMLElement>(null),
-    token: useRef<HTMLElement>(null),
-    gap: useRef<HTMLElement>(null),
-    gapTag: useRef<HTMLElement>(null),
-    date: useRef<HTMLElement>(null),
-    left: useRef<HTMLElement>(null),
-    alone: useRef<HTMLElement>(null),
-    locked: useRef<HTMLElement>(null),
-    filled: useRef<HTMLElement>(null),
-    meter: useRef<HTMLDivElement>(null),
-    ledger: useRef<HTMLDivElement>(null),
-  };
-  const [drawing, setDrawing] = useState(true);
+  const pinT = useRef<HTMLDivElement>(null);
+  const pinS = useRef<HTMLDivElement>(null);
+  const ledger = useRef<HTMLDivElement>(null);
+  const rDate = useRef<HTMLElement>(null), rLeft = useRef<HTMLElement>(null), rAnt = useRef<HTMLElement>(null), rAlone = useRef<HTMLElement>(null), rLocked = useRef<HTMLElement>(null);
+  const [flat, setFlat] = useState(false); // no WebGL: the words still work
 
   useEffect(() => {
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const lenis = new Lenis({ lerp: reduced ? 1 : 0.1, smoothWheel: !reduced });
-    let raf = 0, t0 = 0, last = "", drawingNow = true;
-    const target = { mx: 0, my: 0 };
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const lite = innerWidth < 900 || matchMedia("(pointer: coarse)").matches;
+    const lenis = new Lenis({ lerp: still ? 1 : 0.075, smoothWheel: !still });
+    let film: Film | null = null;
+    let raf = 0, last = 0, begun = 0, level = ratio.current, w = 0, h = 0, mx = 0, my = 0, tx = 0, ty = 0;
+    let dead = false;
+    const set = (el: HTMLElement | null, v: string) => el && el.textContent !== v && (el.textContent = v);
+
     const onMove = (e: PointerEvent) => {
-      target.mx = (e.clientX / innerWidth) * 2 - 1;
-      target.my = -((e.clientY / innerHeight) * 2 - 1);
+      if (e.pointerType !== "mouse") return;
+      tx = (e.clientX / innerWidth) * 2 - 1;
+      ty = -((e.clientY / innerHeight) * 2 - 1);
     };
-    addEventListener("pointermove", onMove);
-    const set = (x: { current: HTMLElement | null }, v: string) => x.current && x.current.textContent !== v && (x.current.textContent = v);
 
-    const tick = (time: number) => {
-      if (!t0) t0 = time;
-      lenis.raf(time);
-      const vh = innerHeight;
-      const p = acts.current.map((el) => {
-        const b = el?.getBoundingClientRect();
-        return b ? clamp01(-b.top / Math.max(1, b.height - vh)) : 0;
-      });
-      const s = stage.current;
-      s.intro = Math.max(fit(time - t0, 200, 1800), p[0] > 0.05 ? 1 : 0);
-      s.lock = fit(p[1], 0.2, 0.75);
-      // time runs from the lock to unlock day across the last two acts
-      const t = clamp01(fit(p[2], 0, 1) * 0.72 + fit(p[3], 0, 0.6) * 0.28);
-      const d = dayAt(storyRef.current, t);
-      const g0 = 1 - s.ratio0;
-      s.fill = t >= 0.999 ? 1 : clamp01((g0 - d.gap) / g0);
-      s.paid = fit(p[3], 0.6, 0.85);
-      s.narrow = innerWidth < 900;
-      s.mx += (target.mx - s.mx) * 0.05;
-      s.my += (target.my - s.my) * 0.05;
-
-      const key = `${d.ts.toFixed(0)}|${s.lock > 0.5}|${s.paid > 0.5}`;
-      if (key !== last) {
-        last = key;
-        const isEnd = t >= 0.999;
-        set(r.share, usd(d.listed));
-        set(r.token, usd(isEnd ? d.listed : d.pre));
-        set(r.gap, s.paid > 0.5 ? "paid" : pct(d.gap));
-        set(r.gapTag, s.paid > 0.5 ? "filled" : s.lock > 0.5 ? "locked" : "the gap");
-        set(r.date, isEnd ? fmt(ANT.unlock) : fmt(d.ts));
-        set(r.left, isEnd ? "unlock day" : `${days(d.ts)} days left`);
-        set(r.alone, money(d.alone));
-        set(r.locked, money(d.locked));
-        set(r.filled, `${Math.round(s.fill * 100)}%`);
-        r.meter.current?.style.setProperty("--f", String(s.fill));
-        r.alone.current?.toggleAttribute("data-down", d.alone < 1000);
-        pins.gap.current?.toggleAttribute("data-locked", s.lock > 0.5);
-        pins.gap.current?.toggleAttribute("data-paid", s.paid > 0.5);
-      }
-
-      const top = after.current?.getBoundingClientRect().top ?? 1e9;
-      if (layer.current) {
-        const o = 1 - fit(top, vh * 0.75, vh * 0.1);
-        layer.current.style.opacity = String(o);
-        const want = o > 0.01;
-        if (want !== drawingNow) setDrawing((drawingNow = want));
-      }
-      r.ledger.current?.toggleAttribute("data-on", t > 0.002 && top > vh * 0.85);
-      chrome.current?.toggleAttribute("data-solid", scrollY > 30);
+    const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
+      lenis.raf(now);
+      const dt = last ? (now - last) / 1000 : 0.016;
+      last = now;
+      const vh = innerHeight;
+      if (!reel.current || !stage.current) return; // the page is being left
+      const box = reel.current.getBoundingClientRect();
+      const p = clamp01(-box.top / Math.max(1, box.height - vh));
+      const covered = box.bottom <= 4;
+      bar.current?.toggleAttribute("data-solid", box.bottom < 60);
+      if (sink.current) sink.current.style.opacity = fit(p, 0.94, 1).toFixed(3);
+      if (stage.current) stage.current.style.visibility = covered ? "hidden" : "visible";
+
+      ACTS.forEach(([from, to], i) => {
+        const el = acts.current[i];
+        if (!el) return;
+        let o = Math.min(from < 0 ? 1 : fit(p, from, from + 0.022), to > 1 ? 1 : 1 - fit(p, to - 0.022, to));
+        if (to > 1) o *= fit(box.bottom / vh, 0.5, 0.85); // gone before it reaches the header
+        el.style.opacity = o.toFixed(3);
+        el.style.setProperty("--rise", `${((1 - o) * (p > (from + to) / 2 ? -1 : 1) * 34).toFixed(1)}px`);
+        el.style.visibility = o < 0.01 ? "hidden" : "visible";
+      });
+
+      // story time: from the lock to unlock day
+      const t = fit(p, CUE.rise[0], CUE.rise[1]);
+      const d = dayAt(storyRef.current, t);
+      const want = 1 - (1 - ratio.current) * Math.pow(1 - t, 0.75);
+      level += (want - level) * Math.min(1, dt * 14);
+      if (t >= 1 && Math.abs(want - level) < 0.002) level = 1;
+      ledger.current?.toggleAttribute("data-on", p > 0.5 && p < 0.655);
+      set(rDate.current, fmt(d.ts));
+      set(rLeft.current, `${days(d.ts)} days left`);
+      set(rAnt.current, usd(d.listed));
+      set(rAlone.current, money(d.alone));
+      set(rLocked.current, money(d.locked));
+      rAlone.current?.toggleAttribute("data-down", d.alone < 950);
+
+      if (!film || covered) return;
+      // the canvas, not innerHeight: phone toolbars come and go without resizing it
+      const cw = stage.current.clientWidth, ch = stage.current.clientHeight;
+      if (cw !== w || ch !== h) film.resize((w = cw), (h = ch));
+      if (!begun) begun = now;
+      mx += (tx - mx) * 0.04;
+      my += (ty - my) * 0.04;
+      film.pointer(still ? 0 : mx, still ? 0 : my);
+      film.render({ p, ratio: ratio.current, level, fade: still ? 1 : fit(now - begun, 80, 1900), dt });
+      const pins = film.pins(ratio.current);
+      const show = (1 - fit(p, 0.06, 0.085)) * fit(now - begun, 1500, 2300);
+      for (const [el, pin] of [[pinT.current, pins.token], [pinS.current, pins.share]] as const) {
+        if (!el) continue;
+        el.style.opacity = String(pin.on ? show : 0);
+        el.style.transform = `translate3d(${pin.x.toFixed(1)}px,${pin.y.toFixed(1)}px,0)`;
+      }
     };
+
+    // let the page paint first, and wait for the fonts stencilled on the gates
+    const fonts = Promise.race([Promise.all([document.fonts.load('800 80px "Bricolage Grotesque"'), document.fonts.load('700 60px "JetBrains Mono"')]).catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+    fonts.then(() => {
+      if (dead) return;
+      try {
+        film = new Film(canvas.current!, lite, still);
+        if (import.meta.env.DEV) (window as any).__film = film;
+      } catch (e) {
+        console.error(e);
+        setFlat(true);
+      }
+    });
     raf = requestAnimationFrame(tick);
+    addEventListener("pointermove", onMove);
     const jump = (e: MouseEvent) => {
       const el = (e.target as HTMLElement).closest("a[href^='#']") as HTMLAnchorElement | null;
-      const to = el && document.querySelector(el.getAttribute("href")!);
-      if (to) {
-        e.preventDefault();
-        lenis.scrollTo(to as HTMLElement, { offset: -70 });
+      if (!el) return;
+      e.preventDefault();
+      if (el.dataset.at) lenis.scrollTo(Number(el.dataset.at) * (reel.current!.offsetHeight - innerHeight), { duration: 3.2 });
+      else {
+        const to = document.querySelector(el.getAttribute("href")!) as HTMLElement | null;
+        if (to) lenis.scrollTo(to, { offset: -70, immediate: true });
       }
     };
     document.addEventListener("click", jump);
     return () => {
+      dead = true;
       cancelAnimationFrame(raf);
       removeEventListener("pointermove", onMove);
       document.removeEventListener("click", jump);
       lenis.destroy();
+      film?.dispose();
     };
   }, []);
 
+  const act = (i: number, cls: string, body: ReactNode) => (
+    <section className={`act ${cls}`} ref={(el) => (acts.current[i] = el)}>
+      {body}
+    </section>
+  );
+
   return (
     <main className="landing">
-      <div className="sky" aria-hidden />
-      <div className="scene-layer" ref={layer} aria-hidden>
-        <Scene stage={stage} pins={pins} active={drawing} />
-        <div className="pins">
-          <div className="pin pin-share" ref={pins.share}>
-            <span>ANT share</span>
-            <b ref={r.share}>{usd(start.listed)}</b>
-          </div>
-          <div className="pin pin-token" ref={pins.token}>
-            <span>Token</span>
-            <b ref={r.token}>{usd(start.pre)}</b>
-          </div>
-          <div className="pin pin-gap" ref={pins.gap}>
-            <span ref={r.gapTag}>the gap</span>
-            <b ref={r.gap}>{pct(gap0)}</b>
-          </div>
-        </div>
-      </div>
-
-      <header className="chrome" ref={chrome}>
+      <header className="bar" ref={bar}>
         <a className="brand" href="/" onClick={(e) => link(e, "/")}>
-          <Mark size={24} /> Unlock
+          <Wordmark />
         </a>
-        <nav className="chrome-nav">
-          <a href="#how">How it works</a>
-          <a href="#numbers">Numbers</a>
+        <nav>
+          <a href="#how" data-at="0.4">
+            How it works
+          </a>
+          <a href="#numbers">Proof</a>
           <a href="#risks">Risks</a>
+          <a href="/docs" onClick={(e) => link(e, "/docs")}>
+            Docs
+          </a>
         </nav>
-        <span className="chrome-live">
-          <img src={CG_LOGO} alt="" /> ANT <b>{a ? usd(a.listed) : "…"}</b>
-          <i /> Token <b>{a ? usd(a.pre) : "…"}</b>
-        </span>
         <a className="btn" href="/app" onClick={(e) => link(e, "/app")}>
           Open app
         </a>
       </header>
 
-      <div className="ledger" ref={r.ledger}>
-        <div className="ledger-top">
-          <b ref={r.date}>{fmt(story[0].ts)}</b>
-          <span ref={r.left}>{days(story[0].ts)} days left</span>
-        </div>
-        <div className="meter" ref={r.meter}>
-          <i />
-          <span>
-            Gap filled <b ref={r.filled}>0%</b>
-          </span>
-        </div>
-        <div className="ledger-row">
-          <span>$1,000 in the token alone</span>
-          <b ref={r.alone}>$990</b>
-        </div>
-        <div className="ledger-row lock">
-          <span>$1,000 locked with Unlock</span>
-          <b ref={r.locked}>$989</b>
-        </div>
-        <p className="ledger-note">One made-up path for ANT, from today's prices</p>
-      </div>
+      <section className="reel" ref={reel} data-flat={flat || undefined}>
+        <div className="stage" ref={stage}>
+          <canvas ref={canvas} aria-hidden />
+          <div className="scrim" aria-hidden />
+          <div className="sink" ref={sink} aria-hidden />
+          <div className="pin" ref={pinT}>
+            <b>{usd(start.pre)}</b>
+            <span>the token</span>
+          </div>
+          <div className="pin pin-share" ref={pinS}>
+            <b>{usd(start.listed)}</b>
+            <span>the share</span>
+          </div>
 
-      <section className="act" ref={(el) => (acts.current[0] = el)} style={{ height: "170vh" }}>
-        <div className="act-screen">
-          <div className="copy">
-            <p className="live-pill">
-              <span className="dot" /> Live from CoinGecko · {days(Date.now() / 1000)} days to unlock
-            </p>
-            <h1 className="mega">
-              Anthropic,
-              <br />
-              {Math.round(gap0 * 100)}% off.
-            </h1>
-            <p className="lede">
-              PreStocks' Anthropic token turns into one Anthropic share on {fmt(ANT.unlock)}. Today it costs {usd(start.pre)}, and the share costs {usd(start.listed)}. Unlock locks that gap in one Solana transaction, so the only thing left is for it to fill.
-            </p>
-            <div className="cta-row">
-              <a className="btn btn-lg" href="/app" onClick={(e) => link(e, "/app")}>
-                Lock the gap
-              </a>
-              <a className="btn btn-lg btn-ghost" href="#how">
-                How it works
-              </a>
+          {act(
+            0,
+            "hero",
+            <>
+              <h1>Anthropic, {Math.round(gap0 * 100)}% off.</h1>
+              <p>
+                The pre-IPO token sits lower than the share it's due to become on {fmt(ANT.unlock)}. Unlock gets you from one level to the other without riding the storm.
+              </p>
+              <div className="cta">
+                <a className="btn btn-lg" href="/app" onClick={(e) => link(e, "/app")}>
+                  Lock the gap
+                </a>
+                <span className="live">
+                  <img src={CG_LOGO} alt="" /> Water levels follow live CoinGecko prices
+                </span>
+              </div>
+            </>,
+          )}
+          {act(
+            1,
+            "",
+            <>
+              <h2>Hold the token alone and you ride every wave.</h2>
+              <p>You can be right about the gap and still lose money, because the share can fall before unlock day.</p>
+            </>,
+          )}
+          {act(
+            2,
+            "",
+            <>
+              <h2>Two gates shut in one transaction.</h2>
+              <p>
+                Buy the token on Jupiter. Short the same number of ANT shares on Phoenix. One gate alone holds nothing back, so if either side fails, neither happens.
+              </p>
+            </>,
+          )}
+          {act(
+            3,
+            "rise",
+            <>
+              <h2>Then the water rises.</h2>
+              <p>
+                Say ANT drops {Math.round((1 - bottom.listed / start.listed) * 100)}% by {fmt(bottom.ts, false)}. Outside, that's a storm. In here the short gains what the token loses, and the gap keeps closing.
+              </p>
+            </>,
+          )}
+          {act(
+            4,
+            "",
+            <>
+              <h2>Look for the cracks.</h2>
+              <ul>
+                <li>If ANT climbs past your collateral, the short is liquidated and this gate goes.</li>
+                <li>It only pays if PreStocks delivers the shares.</li>
+                <li>The issuer can freeze the token or change its fee.</li>
+              </ul>
+            </>,
+          )}
+          {act(
+            5,
+            "finale",
+            <>
+              <h2>{fmt(ANT.unlock, false)}. The gates open.</h2>
+              <p>
+                One token becomes one share. In this example $1,000 locked today ends near <b>{money(end.locked)}</b> before funding, wherever ANT goes, as long as the short stays open.
+              </p>
+              <div className="cta">
+                <a className="btn btn-lg" href="/app" onClick={(e) => link(e, "/app")}>
+                  Lock today's {pct(gap0, 0)}
+                </a>
+              </div>
+            </>,
+          )}
+
+          <div className="ledger" ref={ledger}>
+            <div className="ledger-date">
+              <b ref={rDate} />
+              <span ref={rLeft} />
             </div>
+            <dl>
+              <div>
+                <dt>ANT share</dt>
+                <dd ref={rAnt} />
+              </div>
+              <div>
+                <dt>$1,000 in the token alone</dt>
+                <dd ref={rAlone} />
+              </div>
+              <div className="locked">
+                <dt>$1,000 locked</dt>
+                <dd ref={rLocked} />
+              </div>
+            </dl>
+            <p>A made-up path from today's prices, not a forecast</p>
           </div>
         </div>
       </section>
 
-      <section className="act" id="how" ref={(el) => (acts.current[1] = el)} style={{ height: "220vh" }}>
-        <div className="act-screen">
-          <div className="copy">
-            <p className="kicker">01 · The lock</p>
-            <h2 className="big">One transaction. Two legs. One gap.</h2>
-            <p className="lede">Unlock buys the token on Jupiter and shorts the same number of ANT shares on Phoenix, in one signed transaction. The two legs move against each other, so you hold the gap and not a bet on ANT. The short needs collateral behind it to last until unlock day.</p>
-            <ol className="legs">
-              <li>
-                <b>Check</b> the token's fee, pause, multiplier and freeze rules
-              </li>
-              <li>
-                <b>Buy</b> the token on Jupiter
-              </li>
-              <li>
-                <b>Short</b> ANT on Phoenix, same size
-              </li>
-              <li>
-                <b>Verify</b> both fills and your minimum gap, or nothing happens
-              </li>
-            </ol>
-          </div>
-        </div>
-      </section>
-
-      <section className="act" ref={(el) => (acts.current[2] = el)} style={{ height: "340vh" }}>
-        <div className="act-screen">
-          <div className="copy">
-            <p className="kicker">02 · The market</p>
-            <h2 className="big">ANT can fall {Math.round((1 - bottom.listed / start.listed) * 100)}%. The gap still fills.</h2>
-            <p className="lede">
-              Scroll through one made-up path: ANT falls hard by {fmt(bottom.ts, false)}, then recovers. At the bottom, $1,000 in the token alone is worth <b className="neg">{money(bottom.alone)}</b>. Locked, it's worth <b className="pos">{money(bottom.locked)}</b>, because the short gains what the token loses, and more.
-            </p>
-            <p className="lede">The case on the left is the gap you locked. It fills as unlock day gets closer, as long as the short stays open.</p>
-          </div>
-        </div>
-      </section>
-
-      <section className="act" ref={(el) => (acts.current[3] = el)} style={{ height: "260vh" }}>
-        <div className="act-screen">
-          <div className="copy">
-            <p className="kicker">03 · Unlock day</p>
-            <h2 className="big">{fmt(ANT.unlock, false)}. Filled.</h2>
-            <p className="lede">
-              The token becomes a share and the gap is gone. In this path the token alone ends at <b>{money(end.alone)}</b>, which depends entirely on where ANT ends. The locked $1,000 ends at <b className="pos">{money(end.locked)}</b>, set on the day you locked it. Funding on the short moves that a little either way.
-            </p>
-            <div className="cta-row">
-              <a className="btn btn-lg" href="/app" onClick={(e) => link(e, "/app")}>
-                Lock today's {pct(gap0, 0)}
-              </a>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <div className="after" ref={after}>
-        <Numbers />
-        <History />
-        <Risks />
+      <div className="after">
         <Gaps live={live} />
-        <footer className="foot">
-          <span className="brand">
-            <Mark size={20} /> Unlock
-          </span>
-          <span>Prices from CoinGecko · trades on Jupiter and Phoenix · not investment advice</span>
-        </footer>
+        <Proof />
+        <Risks />
+        <Footer level={1 - gap0} />
       </div>
     </main>
-  );
-}
-
-/* ----------------------------------------------------------------- below the fold */
-
-function Numbers() {
-  const stats: [string, string, string][] = [
-    ["1", "transaction", "buy, short and both checks, signed once"],
-    ["1,110 B", "of 1,232", "fits with room to spare, routed through Meteora DLMM"],
-    ["308k CU", "of 1.4M", "compute for the whole lock"],
-    ["7", "checks", "4 on the token before money moves, 3 on the fills after"],
-  ];
-  return (
-    <section className="block" id="numbers">
-      <p className="kicker">Measured, not promised</p>
-      <h2 className="big">A real lock, on a fork of mainnet.</h2>
-      <p className="lede wide">Run against the real Jupiter route, the real Phoenix program and the real token on a Surfpool fork of Solana mainnet, Dec 11, 2026.</p>
-      <div className="stats">
-        {stats.map(([v, u, d]) => (
-          <div className="stat" key={u}>
-            <b>{v}</b>
-            <span className="unit">{u}</span>
-            <span>{d}</span>
-          </div>
-        ))}
-      </div>
-      <div className="receipt">
-        <div className="receipt-head">
-          <span>Lock receipt</span>
-          <span className="mono">written on chain by the program</span>
-        </div>
-        {[
-          ["Paid", "40.00 USDC"],
-          ["Received", "0.5075 ANTHROPIC token"],
-          ["Shorted on Phoenix", "0.50 ANT at $116.63"],
-          ["Issuer fee", "1%"],
-          ["Hedge fees", "$0.0139"],
-        ].map(([k, v]) => (
-          <div className="receipt-row" key={k}>
-            <span>{k}</span>
-            <b className="mono">{v}</b>
-          </div>
-        ))}
-        <div className="receipt-row total">
-          <span>Gap locked</span>
-          <b className="mono">32.41%</b>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function History() {
-  const [rows, setRows] = useState<{ t: number; gap: number }[]>([]);
-  useEffect(() => {
-    gapHistory(ANT)
-      .then((x) => setRows(x.map((r) => ({ t: r.t, gap: r.gap }))))
-      .catch(() => {});
-  }, []);
-  const W = 1000, Hh = 220;
-  const max = Math.max(0.5, ...rows.map((r) => r.gap));
-  const path = rows.map((r, i) => `${i ? "L" : "M"}${((i / Math.max(1, rows.length - 1)) * W).toFixed(1)},${(Hh - (r.gap / max) * Hh).toFixed(1)}`).join("");
-  const lastGap = rows.length ? rows[rows.length - 1].gap : 0;
-  const ms = (t: number) => (t > 1e12 ? t : t * 1000);
-  return (
-    <section className="block">
-      <p className="kicker">
-        <img src={CG_LOGO} alt="" /> Built on CoinGecko
-      </p>
-      <h2 className="big">The gap, every day since ANT listed.</h2>
-      <p className="lede wide">The token's price against the share's, day by day, from CoinGecko's market charts. The app uses the same data for the live gap, the pool depth that sizes a lock, the funding on every ANT perp, and the tokens your wallet already holds.</p>
-      <div className="chart">
-        {rows.length > 1 && (
-          <svg viewBox={`0 0 ${W} ${Hh + 30}`} preserveAspectRatio="none">
-            <path d={`${path}L${W},${Hh}L0,${Hh}Z`} className="chart-area" />
-            <path d={path} className="chart-line" vectorEffect="non-scaling-stroke" />
-          </svg>
-        )}
-        <div className="chart-axis mono">
-          <span>{rows.length ? new Date(ms(rows[0].t)).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : ""}</span>
-          <span>today · {pct(lastGap)}</span>
-        </div>
-      </div>
-      <div className="endpoints mono">
-        {["/coins/{id}/market_chart", "/simple/price", "/rwas/list", "/rwas/{id}/tickers", "/onchain/…/pools", "/derivatives", "/onchain/wallets/{a}/balances"].map((e) => (
-          <span key={e}>{e}</span>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function Risks() {
-  const items: [string, string][] = [
-    ["Conversion", "It only pays if PreStocks delivers the shares at unlock. Their attestations say they are not audits."],
-    ["Issuer controls", "The mint has a permanent delegate and a freeze authority. Unlock checks the rules when you lock, not after."],
-    ["Funding", "The short pays or earns funding every hour, which moves the result a little."],
-    ["Margin", "If ANT climbs past your collateral, Phoenix liquidates the short and the lock is gone. The app shows that price before you open."],
-    ["Access", "Phoenix is gated and does not serve US persons."],
-  ];
-  return (
-    <section className="block" id="risks">
-      <p className="kicker">Read this first</p>
-      <h2 className="big">What can still go wrong.</h2>
-      <div className="risks">
-        {items.map(([k, v]) => (
-          <div key={k}>
-            <b>{k}</b>
-            <p>{v}</p>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function Gaps({ live }: { live: Record<string, Px> }) {
-  return (
-    <section className="block">
-      <h2 className="big">Today's gaps.</h2>
-      <div className="gaps">
-        {MARKETS.map((m) => {
-          const v = live[m.key];
-          const g = v ? 1 - v.pre / v.listed : 0;
-          return (
-            <a key={m.key} className="gap-card" href={`/app/${m.key}`} onClick={(e) => link(e, `/app/${m.key}`)}>
-              <span className="gc-name">{m.company}</span>
-              <span className="gc-gap mono">{v ? pct(g) : "…"}</span>
-              <span className="gc-bar">
-                <i style={{ height: `${v ? (1 - g) * 100 : 70}%` }} />
-                <i />
-              </span>
-              <span className="gc-sub mono">
-                {v ? `${usd(v.pre)} token · ${usd(v.listed)} share` : ""}
-                <br />
-                converts {fmt(m.unlock)}
-              </span>
-              <span className="gc-go">Open {m.company} →</span>
-            </a>
-          );
-        })}
-      </div>
-    </section>
   );
 }
