@@ -44,6 +44,32 @@ export async function gapHistory(m: GapMarket) {
   return [...out.values()].sort((a, b) => a.t - b.t);
 }
 
+/** The same two prices inside the last day (5-minute points) or month (hourly), lined up in time. */
+export async function gapIntraday(m: GapMarket, days: 1 | 30) {
+  const get = (id: string) => tracked("/coins/{id}/market_chart", cg(`/coins/${id}/market_chart`, { vs_currency: "usd", days }, days === 1 ? 120_000 : 600_000));
+  const [pre, listed] = await Promise.all([get(m.cgPre), get(m.cgListed)]);
+  const L = listed.prices as [number, number][];
+  const rows: { t: number; pre: number; listed: number; gap: number }[] = [];
+  let j = 0;
+  for (const [t, v] of pre.prices as [number, number][]) {
+    while (j + 1 < L.length && L[j + 1][0] <= t) j++;
+    if (!L.length || L[j][0] > t + 600_000 || !v) continue;
+    const l = L[j][1];
+    rows.push({ t, pre: v, listed: l * m.ratio, gap: 1 - v / (l * m.ratio) });
+  }
+  return rows;
+}
+
+export type Trade = { id: string; at: number; buy: boolean; usd: number; tokens: number; dex: string; tx: string };
+/** Latest swaps of the pre-IPO token across its Solana pools. */
+export async function latestTrades(m: GapMarket, multiplier: number): Promise<Trade[]> {
+  const r = await tracked("/onchain/…/tokens/{t}/trades", cg(`/onchain/networks/solana/tokens/${m.preMint}/trades`, {}, 8_000));
+  return (r.data ?? []).map((x: any) => {
+    const a = x.attributes, buy = a.to_token_address === m.preMint;
+    return { id: x.id, at: Date.parse(a.block_timestamp), buy, usd: Number(a.volume_in_usd ?? 0), tokens: Number(buy ? a.to_token_amount : a.from_token_amount) * multiplier, dex: String(a.pool_dex ?? ""), tx: a.tx_hash };
+  });
+}
+
 /** Live prices of both tokens. /simple/price is per UI token; the onchain token_price endpoint is per raw unit
  *  for scaled-UI mints (Anthropic ×10, SpaceX ×5), so it is only used for the DEX volume. */
 export async function livePrices(m: GapMarket) {
@@ -129,15 +155,4 @@ export async function perps(m: GapMarket): Promise<Perp[]> {
 export async function walletBalances(owner: string) {
   const r = await tracked("/onchain/wallets/{a}/balances", cg(`/onchain/wallets/${owner}/balances`, { networks: "solana" }, 20_000));
   return (r.data?.attributes?.balances ?? []) as { address: string; symbol: string; balance: string; balance_raw: string; price_usd: string; value_usd: string; decimals: number }[];
-}
-
-/** All pre-IPO assets CoinGecko tracks, and which have a listed company page: the gap scanner. */
-export async function preIpoUniverse() {
-  const list: any[] = await tracked("/rwas/list", cg("/rwas/list", {}, 3_600_000));
-  const pre = list.filter((x) => x.id.endsWith("-pre-ipo"));
-  return pre.map((x) => {
-    const base = x.name.replace(/\s*\(Pre-IPO\)\s*/i, "").trim();
-    const listed = list.find((y) => y.name.trim() === base && !y.id.includes("pre"));
-    return { id: x.id, name: base, image: x.image?.small ?? x.image?.thumb ?? x.image, listedId: listed?.id as string | undefined };
-  });
 }
