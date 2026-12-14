@@ -44,6 +44,12 @@ export async function connect(w: Wallet, silent = false): Promise<Connected> {
   };
 }
 
+/** The wallet can switch account or drop the connection on its own. */
+export function onWalletChange(c: Connected, f: () => void) {
+  const ev = (c.wallet?.features as any)?.["standard:events"];
+  return ev ? (ev.on("change", f) as () => void) : () => {};
+}
+
 export async function disconnect(c: Connected) {
   localStorage.removeItem("unlock-wallet");
   if (!c.wallet) return;
@@ -55,10 +61,12 @@ export const lastWallet = () => localStorage.getItem("unlock-wallet");
 
 /** Fork mode only: act as a public wallet that has a Phoenix account. The fork skips signature checks,
  *  so "signing" just fills in a random signature to keep every transaction id unique. */
+export const FORK_NAME = "Fork trader";
 export function forkTrader(publicKey: PublicKey): Connected {
-  const icon = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#17b26a"/><path d="M7 12h10M12 7v10" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>');
+  localStorage.setItem("unlock-wallet", FORK_NAME);
+  const icon = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#2b8a90"/><path d="M7 12h10M12 7v10" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>');
   return {
-    name: "Fork trader",
+    name: FORK_NAME,
     icon,
     publicKey,
     async sign(tx) {
