@@ -5,6 +5,8 @@
 
 **CoinGecko finds and prices the pre-IPO gap. One guarded Solana transaction locks it.**
 
+**Live:** [unlock.anshverma.tech](https://unlock.anshverma.tech) · [Docs](https://unlock.anshverma.tech/docs)
+
 ![The gap on Anthropic, with the lock ticket](docs/app.png)
 
 Anthropic's pre-IPO token on Solana is set to turn into one Anthropic share on May 27, 2027. Today it trades at about 67 cents for every dollar of the share. SpaceX's converts on Feb 2, 2027 and trades at about 83 cents.
@@ -15,7 +17,7 @@ What's left is the gap, less fees and funding, paid out when the token converts.
 
 ![Landing page](docs/landing.png)
 
-**Docs:** [Start here](docs/README.md) · [How a lock works](docs/how-it-works.md) · [The numbers](docs/numbers.md) · [Risks](docs/risks.md) · [The program](docs/program.md) · [Data](docs/data.md) · [Run it](docs/run.md). The site has the same pages at `/docs`, with search.
+**Docs in this repo:** [Start here](docs/README.md) · [How a lock works](docs/how-it-works.md) · [The numbers](docs/numbers.md) · [Risks](docs/risks.md) · [The program](docs/program.md) · [Data](docs/data.md) · [Run it](docs/run.md). The site has the same pages at `/docs`, with search.
 
 ## Why this, why now
 
