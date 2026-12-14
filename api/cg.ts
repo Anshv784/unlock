@@ -15,7 +15,8 @@ const ALLOW = [
   /^\/global\/fear_and_greed_chart$/,
 ];
 const TTL: [RegExp, number][] = [
-  [/market_chart|holders_chart|ohlc/, 600],
+  [/trades/, 10],
+  [/market_chart|holders_chart|ohlc/, 300],
   [/wallets/, 20],
   [/derivatives/, 60],
 ];
