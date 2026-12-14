@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-// Tiny history router: "/" landing, "/app/*" product.
+// Tiny history router: "/" landing, "/app/*" product, "/docs/*" docs.
 export function navigate(to: string) {
   if (to === location.pathname + location.hash) return;
   history.pushState(null, "", to);
