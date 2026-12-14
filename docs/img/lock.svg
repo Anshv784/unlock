@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400" font-family="Figtree, -apple-system, 'Segoe UI', sans-serif" role="img" aria-label="One transaction: begin, buy, short, commit. If any step fails, all of it is undone.">
+  <defs><linearGradient id="w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b8a90"/><stop offset="1" stop-color="#14515d"/></linearGradient></defs>
+  <rect width="960" height="400" rx="18" fill="#0b2430"/>
+  <text x="40" y="50" fill="#8fe0dc" font-size="16" font-weight="600">One transaction</text>
+  <rect x="40" y="70" width="880" height="196" rx="14" fill="#0e303c"/>
+  <g font-size="15" fill="#c9d3d1">
+    <rect x="58" y="88" width="200" height="160" rx="10" fill="#f8e6d1"/>
+    <text x="76" y="124" font-size="22" font-weight="800" fill="#14232e">1. Begin</text>
+    <g fill="#4d463d"><text x="76" y="156">Check the issuer's</text><text x="76" y="177">rules. Record your</text><text x="76" y="198">balances.</text></g>
+    <text x="76" y="232" font-size="13" font-weight="600" fill="#b5391a">Unlock</text>
+    <rect x="272" y="88" width="200" height="160" rx="10" fill="url(#w)"/>
+    <text x="290" y="124" font-size="22" font-weight="800" fill="#fff">2. Buy</text>
+    <g fill="#e4f3f1"><text x="290" y="156">USDC becomes the</text><text x="290" y="177">pre-IPO token.</text></g>
+    <text x="290" y="232" font-size="13" font-weight="600" fill="#fff">Jupiter</text>
+    <rect x="486" y="88" width="200" height="160" rx="10" fill="url(#w)"/>
+    <text x="504" y="124" font-size="22" font-weight="800" fill="#fff">3. Short</text>
+    <g fill="#e4f3f1"><text x="504" y="156">The same number of</text><text x="504" y="177">shares. Fills in full</text><text x="504" y="198">or fails.</text></g>
+    <text x="504" y="232" font-size="13" font-weight="600" fill="#fff">Phoenix</text>
+    <rect x="700" y="88" width="202" height="160" rx="10" fill="#f8e6d1"/>
+    <text x="718" y="124" font-size="22" font-weight="800" fill="#14232e">4. Commit</text>
+    <g fill="#4d463d"><text x="718" y="156">Measure both trades.</text><text x="718" y="177">Enforce your limits.</text><text x="718" y="198">Write the receipt.</text></g>
+    <text x="718" y="232" font-size="13" font-weight="600" fill="#b5391a">Unlock</text>
+  </g>
+  <g fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M801 268V316H826" stroke="#6fe0a6"/><path d="M819 309l7 7-7 7" stroke="#6fe0a6"/>
+    <path d="M158 268V316" stroke="#ff8a80"/><path d="M372 268V316M586 268V316H158" stroke="#ff8a80"/>
+    <path d="M158 316V346" stroke="#ff8a80"/><path d="M151 339l7 7 7-7" stroke="#ff8a80"/>
+  </g>
+  <text x="178" y="352" fill="#ff8a80" font-size="17" font-weight="600">Any step fails: everything is undone and you keep your USDC</text>
+  <text x="836" y="322" fill="#6fe0a6" font-size="17" font-weight="600">Locked</text>
+</svg>
