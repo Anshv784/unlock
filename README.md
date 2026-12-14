@@ -1,4 +1,7 @@
-# Unlock
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.png">
+  <img src="docs/logo-light.png" alt="Unlock" width="280">
+</picture>
 
 **CoinGecko finds and prices the pre-IPO gap. One guarded Solana transaction locks it.**
 
@@ -12,9 +15,11 @@ What's left is the gap, less fees and funding, paid out when the token converts.
 
 ![Landing page](docs/landing.png)
 
+**Docs:** [Start here](docs/README.md) · [How a lock works](docs/how-it-works.md) · [The numbers](docs/numbers.md) · [Risks](docs/risks.md) · [The program](docs/program.md) · [Data](docs/data.md) · [Run it](docs/run.md). The site has the same pages at `/docs`, with search.
+
 ## Why this, why now
 
-**It runs on the data CoinGecko is putting out right now.** CoinGecko recently added pre-IPO assets and onchain wallet data. Unlock is built on exactly those: `/rwas` finds the pre-IPO assets, `/coins/{id}/market_chart` gives a year of prices on both sides of the gap, `/derivatives` lists every perp on the listed share, the onchain endpoints give pools and holders, and `/onchain/wallets/{a}/balances` finds tokens you already hold.
+**It runs on the data CoinGecko is putting out right now.** CoinGecko recently added pre-IPO assets and onchain wallet data. Unlock is built on exactly those: `/rwas/{id}/tickers` gives the pre-IPO asset's price on every exchange, `/coins/{id}/market_chart` gives a year of prices on both sides of the gap, `/derivatives` lists every perp on the listed share, the onchain endpoints give pools and holders, and `/onchain/wallets/{a}/balances` finds tokens you already hold.
 
 **Real people face this decision today.** About 19k wallets hold a real balance of these tokens, roughly $3.9M in total (the 112k holder count is mostly dust). Each of them is long the stock until unlock, whether or not they meant to be. Unlock gives them a way to keep the discount without the stock risk.
 
@@ -24,22 +29,22 @@ What's left is the gap, less fees and funding, paid out when the token converts.
 
 Open the app and press **Try it on paper**. No wallet needed. Paper mode gets a live Jupiter quote for the real token, reads the issuer's rules from the mint, and simulates the short against Phoenix on mainnet to see if it would fill at your size. If every check passes it opens a paper lock, marks it to live prices, and closes it at a live sell quote. It is always labelled "paper".
 
-![Paper lock, pool depth and the CoinGecko endpoints in use](docs/paper-lock.png)
+![A paper lock, its receipt and what the money becomes on unlock day](docs/paper-lock.png)
 
 The real transaction runs on a local copy of mainnet, see [Run it](#run-it). The program is not deployed to mainnet yet.
 
 ## How Coingecko API is used
 
-CoinGecko is how Unlock knows there is a gap, how big it is, and where to trade it. Every call is in [`app/src/lib/cg.ts`](app/src/lib/cg.ts) and goes through a small proxy ([`api/cg.ts`](api/cg.ts)) that keeps the key on the server and caches responses. The app lists the endpoints it has called at the bottom of the page.
+CoinGecko is how Unlock knows there is a gap, how big it is, and where to trade it. Every call is in [`app/src/lib/cg.ts`](app/src/lib/cg.ts) and goes through a small proxy ([`api/cg.ts`](api/cg.ts)) that keeps the key on the server and caches responses. The app lists the endpoints it has called under its **Data** tab.
 
 | Endpoint | What it decides in Unlock |
 |---|---|
 | `/simple/price` | The pre-IPO token and the listed share side by side: the live gap |
 | `/coins/{id}/market_chart` | The gap day by day, its average and range, the change in token supply, and the share's biggest 30-day climb, which the app compares with your liquidation price |
-| `/rwas/{id}/tickers` | Where the real-world asset trades |
+| `/rwas/{id}/tickers` | The pre-IPO asset's price on each exchange |
 | `/derivatives`, `/derivatives/exchanges/{id}` | Every perp on the listed share: price, funding and open interest |
-| `/onchain/simple/networks/solana/token_price` | The onchain price of the token |
-| `/onchain/networks/solana/tokens/{t}/pools`, `/info` | Pool depth and holders |
+| `/onchain/simple/networks/solana/token_price` | Onchain trading volume |
+| `/onchain/networks/solana/tokens/{t}/pools`, `/trades`, `/info` | Pool depth, the latest trades and holders |
 | `/onchain/wallets/{a}/balances` | Pre-IPO tokens you already hold |
 
 ## How Solana is used
@@ -77,18 +82,13 @@ spacex     plan: 994 bytes, route Whirlpool → Raydium CLMM, expect 0.3270 SPAC
 
 (Dec 13, 2026, $40 each.) The Guard rejections are tested too: a 0.5% fee limit fails with `FeeAboveLimit`, and a 40% minimum gap fails with `GapTooSmall`.
 
-## The numbers, done right
+## The numbers
 
-- **Units.** The Anthropic token has a ×10 scaled-UI multiplier (SpaceX ×5). One token on screen is 10 raw units onchain. CoinGecko's onchain price is per raw unit, so the app reads UI prices from `/simple/price` and the program sizes everything from the live multiplier.
-- **Issuer fee.** 1% on every transfer, so 1% on the way in and 1% at conversion. It was 5% earlier, which is why the Guard lets you cap it.
-- **Funding.** The short pays or earns funding every hour. The app uses Phoenix's recent hourly average and shows its effect to unlock.
-- **Liquidation.** The token's gain sits in your wallet, not on Phoenix, so it can't save the short. The ticket works out the liquidation price from your collateral and Phoenix's maintenance margin, and turns red if the share has ever climbed that far in 30 days.
-- **Return on everything.** The ticket shows the return on the token alone and on the token plus collateral.
-- **Implied odds.** The header shows the chance of the token *not* converting that today's price implies, after fees and discounting at 4.5% cash.
+The ticket shows the gap, the issuer's fee both ways, funding, the return with collateral included, and the price that would liquidate the short. At review it switches from market prices to the real quote for your size. [The numbers](docs/numbers.md) works through every formula with one example.
 
 ## Risks
 
-The gap exists because the risks are real. Conversion depends on PreStocks delivering. Their attestations say they are not audits. The mint has a permanent delegate and freeze authority. If the share climbs past your collateral the short is liquidated and the lock is gone. Phoenix is a gated exchange and doesn't serve US persons. All of this is on the landing page, not hidden.
+The gap exists because the risks are real. Conversion depends on PreStocks delivering. Their attestations say they are not audits. The mint has a permanent delegate and freeze authority. If the share climbs past your collateral the short is liquidated and the lock is gone. Phoenix is a gated exchange and doesn't serve US persons. The full list is in [Risks](docs/risks.md).
 
 ## Run it
 
@@ -108,9 +108,7 @@ npm run fork:setup     # deploys the program on the fork, creates both markets a
 npm run dev:fork       # the app, pointed at the fork
 ```
 
-Fork mode starts connected to a "Fork trader". It's a public mainnet wallet that already has a Phoenix account; the fork skips signature checks, so the app can act as it. Lock and Unwind then run the real transactions (real Jupiter route, real Phoenix program, real token rules) against a copy of mainnet taken at the current slot. Before each trade the app re-pulls every account the transaction touches from mainnet and moves the fork's clock up to the mainnet slot.
-
-Program: `programs/unlock` (Anchor 1.2). Build with `cargo build-sbf --tools-version v1.57`. A prebuilt copy is in `scripts/unlock.so`. End-to-end test, after the first two fork commands above: `npm run test:fork -- anthropic 40`.
+Connect as "Fork trader" and lock $40. [Run it](docs/run.md) has the full walkthrough, the end-to-end test, building the program, adding a market and common problems.
 
 Market data by [CoinGecko](https://www.coingecko.com/en/api).
 
@@ -121,7 +119,8 @@ programs/unlock/   Anchor program: guard.rs (Token-2022 rules), phoenix.rs (onch
 api/               cg.ts (CoinGecko Pro proxy, allow-listed), rpc.ts (RPC proxy)
 app/src/lib/cg.ts  every CoinGecko call the app makes
 app/src/chain/     transaction builders: lock, unwind, Jupiter + Phoenix legs
-app/src/landing/   the 3D story (react-three-fiber)
+app/src/landing/   the 3D film (three.js): film/ is the engine, Landing.tsx the captions
 app/src/product/   the trading screen
+app/src/docs/      the docs site and its search, rendering docs/*.md
 scripts/           fork setup and end-to-end test
 ```
